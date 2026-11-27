@@ -8,6 +8,7 @@ import { AuthProvider } from '@/components/providers/auth-provider';
 import { CartProvider } from '@/components/providers/cart-provider';
 import { WishlistProvider } from '@/components/providers/wishlist-provider';
 import { ToastProvider } from '@/components/ui/toast';
+import { getHomepage, safe } from '@/lib/api';
 import { SITE } from '@/lib/site';
 import './globals.css';
 
@@ -49,7 +50,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#F8F1EB', width: 'device-width', initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Published announcements (cached; revalidated when the admin publishes). If the API is
+  // unreachable the bar is simply hidden - promotional copy is never hardcoded as a fallback.
+  const announcements = (await safe(getHomepage()))?.announcements ?? [];
   return (
     <html lang="en-IN" className={`${display.variable} ${sans.variable}`}>
       <body className="min-h-dvh">
@@ -64,7 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <WishlistProvider>
               <CartProvider>
                 <StorefrontOnly>
-                  <Header />
+                  <Header announcements={announcements} />
                 </StorefrontOnly>
                 <main id="main">{children}</main>
                 <StorefrontOnly>

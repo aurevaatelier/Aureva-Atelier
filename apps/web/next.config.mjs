@@ -33,7 +33,15 @@ const nextConfig = {
     ];
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // The admin homepage editor shows its draft preview in a same-origin frame. Later rules win
+      // for the same header, so only this path relaxes DENY to SAMEORIGIN.
+      {
+        source: '/admin/preview/homepage',
+        headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+      },
+    ];
   },
   images: {
     formats: ['image/avif', 'image/webp'],

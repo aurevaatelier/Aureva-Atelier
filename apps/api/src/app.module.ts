@@ -13,6 +13,7 @@ import { validateEnv } from './config/env';
 import type { Env } from './config/env';
 import { CartModule } from './cart/cart.module';
 import { WishlistModule } from './wishlist/wishlist.module';
+import { HomepageModule } from './homepage/homepage.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { DeliveryModule } from './delivery/delivery.module';
@@ -94,6 +95,7 @@ import { scrubQuery, scrubUrl } from './common/redact';
     AccountModule,
     MaintenanceModule,
     NewsletterModule,
+    HomepageModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

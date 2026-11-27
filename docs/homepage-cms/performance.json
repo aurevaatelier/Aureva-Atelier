@@ -1,0 +1,197 @@
+{
+  "method": "scripts/measure-homepage.mjs: Chrome, cold cache, median of 3 after 1 warm-up; mobile = 390x844, 4x CPU slowdown, ~10 Mbps/40 ms. Lab numbers on one machine; run-to-run noise is large (see the two after-original runs).",
+  "baseline_before_cms": {
+    "desktop": {
+      "lcpMs": 332,
+      "fcpMs": 332,
+      "cls": 0,
+      "loadMs": 498,
+      "transferKB": 671,
+      "requests": 49,
+      "byTypeKB": {
+        "Image": 194,
+        "Document": 26,
+        "Script": 211,
+        "Stylesheet": 11,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 16
+      }
+    },
+    "mobile": {
+      "lcpMs": 1056,
+      "fcpMs": 808,
+      "cls": 0,
+      "loadMs": 2105,
+      "transferKB": 782,
+      "requests": 44,
+      "byTypeKB": {
+        "Document": 26,
+        "Image": 331,
+        "Stylesheet": 11,
+        "Script": 198,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 13
+      }
+    }
+  },
+  "after_original_design_run1": {
+    "desktop": {
+      "lcpMs": 212,
+      "fcpMs": 212,
+      "cls": 0,
+      "loadMs": 272,
+      "transferKB": 568,
+      "requests": 46,
+      "byTypeKB": {
+        "Image": 101,
+        "Document": 26,
+        "Stylesheet": 11,
+        "Script": 215,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 17
+      }
+    },
+    "mobile": {
+      "lcpMs": 900,
+      "fcpMs": 804,
+      "cls": 0,
+      "loadMs": 3081,
+      "transferKB": 670,
+      "requests": 42,
+      "byTypeKB": {
+        "Document": 26,
+        "Stylesheet": 11,
+        "Image": 186,
+        "Script": 202,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 13
+      }
+    }
+  },
+  "after_original_design_run2": {
+    "desktop": {
+      "lcpMs": 344,
+      "fcpMs": 344,
+      "cls": 0,
+      "loadMs": 528,
+      "transferKB": 720,
+      "requests": 50,
+      "byTypeKB": {
+        "Image": 296,
+        "Document": 26,
+        "Stylesheet": 11,
+        "Script": 215,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 17
+      }
+    },
+    "mobile": {
+      "lcpMs": 696,
+      "fcpMs": 684,
+      "cls": 0,
+      "loadMs": 2380,
+      "transferKB": 788,
+      "requests": 44,
+      "byTypeKB": {
+        "Stylesheet": 11,
+        "Image": 379,
+        "Document": 26,
+        "Script": 202,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 13
+      }
+    }
+  },
+  "after_video_hero_initial_renditions": {
+    "desktop": {
+      "lcpMs": 624,
+      "fcpMs": 376,
+      "cls": 0,
+      "loadMs": 572,
+      "transferKB": 2489,
+      "requests": 56,
+      "byTypeKB": {
+        "Document": 26,
+        "Image": 334,
+        "Stylesheet": 11,
+        "Script": 215,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 15,
+        "Media": 1732
+      }
+    },
+    "mobile": {
+      "lcpMs": 1224,
+      "fcpMs": 736,
+      "cls": 0,
+      "loadMs": 3142,
+      "transferKB": 2542,
+      "requests": 44,
+      "byTypeKB": {
+        "Stylesheet": 11,
+        "Image": 403,
+        "Document": 26,
+        "Script": 202,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 11,
+        "Media": 1733
+      }
+    }
+  },
+  "after_video_hero_bounded_renditions": {
+    "desktop": {
+      "lcpMs": 488,
+      "fcpMs": 204,
+      "cls": 0,
+      "loadMs": 934,
+      "transferKB": 2491,
+      "requests": 56,
+      "byTypeKB": {
+        "Document": 26,
+        "Image": 334,
+        "Stylesheet": 11,
+        "Script": 215,
+        "Font": 152,
+        "Preflight": 0,
+        "Fetch": 15,
+        "Other": 4,
+        "Media": 1733
+      }
+    },
+    "mobile": {
+      "lcpMs": 972,
+      "fcpMs": 756,
+      "cls": 0,
+      "loadMs": 1240,
+      "transferKB": 1970,
+      "requests": 44,
+      "byTypeKB": {
+        "Document": 26,
+        "Image": 403,
+        "Stylesheet": 11,
+        "Script": 203,
+        "Font": 152,
+        "Other": 4,
+        "Preflight": 0,
+        "Fetch": 11,
+        "Media": 1161
+      }
+    }
+  }
+}

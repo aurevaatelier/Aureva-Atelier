@@ -1,0 +1,76 @@
+{
+  "folder": "aureva-atelier/verify-homepage",
+  "at": "2026-11-27T19:46:49.509Z",
+  "image": {
+    "publicId": "aureva-atelier/verify-homepage/images/gjje5q91pbdhxc72p7g2",
+    "original": {
+      "bytes": 119821,
+      "format": "png",
+      "width": 800,
+      "height": 1000
+    },
+    "deliveryModernBrowser": {
+      "status": 200,
+      "type": "image/webp",
+      "bytes": 4690
+    },
+    "deliveryLegacyBrowser": {
+      "status": 200,
+      "type": "image/jpeg",
+      "bytes": 5503
+    }
+  },
+  "signedVideoUpload": {
+    "tamperedSignature": {
+      "status": 401,
+      "error": "Invalid Signature (string-to-sign omitted)"
+    },
+    "imageSentAsVideo": {
+      "status": 400,
+      "error": "Image file format png not allowed"
+    },
+    "genuine": {
+      "status": 200,
+      "publicId": "aureva-atelier/verify-homepage/videos/1b5fe333da5103960984fd09",
+      "matchesTicket": true
+    }
+  },
+  "video": {
+    "original": {
+      "format": "mp4",
+      "bytes": 1811847,
+      "width": 720,
+      "height": 1280,
+      "durationSec": 0
+    },
+    "renditionsReady": true,
+    "processingSeconds": 5,
+    "desktopRendition": {
+      "url": "https://res.cloudinary.com/<cloud>/video/upload/ac_none,br_2m,c_limit,h_1280,q_auto,vc_h264,w_1280/v1795808838/aureva-atelier/verify-homepage/videos/1b5fe333da5103960984fd09.mp4",
+      "status": 200,
+      "type": "video/mp4;codecs=avc1",
+      "bytes": 521842
+    },
+    "mobileRendition": {
+      "url": "https://res.cloudinary.com/<cloud>/video/upload/ac_none,br_1m,c_limit,h_960,q_auto,vc_h264,w_960/v1795808838/aureva-atelier/verify-homepage/videos/1b5fe333da5103960984fd09.mp4",
+      "status": 200,
+      "type": "video/mp4;codecs=avc1",
+      "bytes": 407025
+    },
+    "poster": {
+      "status": 200,
+      "type": "image/webp",
+      "bytes": 14268
+    }
+  },
+  "cleanup": {
+    "deleted": [
+      "aureva-atelier/verify-homepage/images/gjje5q91pbdhxc72p7g2",
+      "aureva-atelier/verify-homepage/videos/1b5fe333da5103960984fd09"
+    ],
+    "expected": [
+      "aureva-atelier/verify-homepage/images/gjje5q91pbdhxc72p7g2",
+      "aureva-atelier/verify-homepage/videos/1b5fe333da5103960984fd09"
+    ]
+  }
+}

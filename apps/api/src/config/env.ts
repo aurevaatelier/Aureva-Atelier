@@ -27,6 +27,11 @@ const envSchema = z.object({
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
   // Image storage (optional until product photos are uploaded from the admin)
   CLOUDINARY_URL: z.string().optional(),
+  /** Cloudinary folder for homepage media (tests use their own folder). */
+  HOMEPAGE_MEDIA_FOLDER: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9/_-]{0,80}$/, 'lowercase letters, digits, "-", "_" and "/" only')
+    .optional(),
   // Checkout
   /** Kill-switch: "false" keeps the storefront browsable but refuses new orders. */
   CHECKOUT_ENABLED: bool('true'),

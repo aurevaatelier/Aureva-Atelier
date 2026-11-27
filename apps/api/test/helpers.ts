@@ -30,12 +30,13 @@ export interface TestCtx {
   close: () => Promise<void>;
 }
 
-export async function createCtx(): Promise<TestCtx> {
+export async function createCtx(overrides: [token: unknown, value: unknown][] = []): Promise<TestCtx> {
   const mail = new FakeSender();
-  const mod = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(EMAIL_SENDER)
-    .useValue(mail)
-    .compile();
+    .useValue(mail);
+  for (const [token, value] of overrides) builder = builder.overrideProvider(token).useValue(value);
+  const mod = await builder.compile();
   const app = mod.createNestApplication();
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

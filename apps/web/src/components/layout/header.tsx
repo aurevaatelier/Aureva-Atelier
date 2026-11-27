@@ -13,6 +13,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { NAV_LINKS } from '@/lib/site';
 import { SearchPanel } from '@/components/search/search-panel';
 import { AnnouncementBar } from './announcement-bar';
+import type { Announcement } from './announcement-bar';
 
 const iconBtn = 'relative p-2.5 text-cocoa-500 transition-colors hover:text-champagne-500';
 
@@ -39,7 +40,7 @@ function IconLink({
   );
 }
 
-export function Header() {
+export function Header({ announcements = [] }: { announcements?: Announcement[] }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -49,7 +50,7 @@ export function Header() {
   return (
     <>
       {/* Normal flow: scrolls away with the page. It is not part of the sticky element. */}
-      <AnnouncementBar />
+      <AnnouncementBar items={announcements} />
       {/*
         The ONLY sticky element. Its height is constant: no scroll listener, no scroll-driven
         resizing or transitions. A sticky box that changes its own height moves the document under
@@ -128,10 +129,7 @@ export function Header() {
           </div>
         </div>
 
-        <nav
-          aria-label="Primary"
-          className="border-cocoa-100/60 border-t"
-        >
+        <nav aria-label="Primary" className="border-cocoa-100/60 border-t">
           <ul className="container-luxe flex min-h-12 flex-wrap items-center justify-center gap-x-5 gap-y-0.5 py-1.5 lg:h-12 lg:min-h-0 lg:flex-nowrap lg:gap-12 lg:py-0">
             {NAV_LINKS.map((l) => (
               <li key={l.href}>

@@ -802,3 +802,75 @@ model PasswordResetToken {
   @@index([userId, createdAt])
   @@map("password_reset_tokens")
 }
+
+// ───────────── Homepage content management ─────────────
+
+enum HomepageMediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum HomepageMediaStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+/// Images and videos uploaded for the homepage (hero, banners). Product photographs are NOT copied
+/// here; homepage slots reference them by product. Rows are soft-deleted so older revisions stay
+/// restorable; the Cloudinary asset itself is never destroyed by the application.
+model HomepageMedia {
+  id           String              @id @default(cuid())
+  kind         HomepageMediaKind
+  status       HomepageMediaStatus @default(READY)
+  /// Cloudinary public id and its secure delivery URL for the original
+  publicId     String              @unique
+  url          String
+  format       String
+  bytes        Int
+  width        Int?
+  height       Int?
+  durationSec  Float?
+  fileName     String
+  altText      String              @default("")
+  uploadedById String?
+  deletedAt    DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([deletedAt, createdAt])
+  @@map("homepage_media")
+}
+
+/// Immutable snapshot of a published homepage. The live homepage is the revision referenced by
+/// HomepageConfiguration.publishedRevisionId; publishing or restoring only moves that pointer.
+model HomepageRevision {
+  id                  String   @id @default(cuid())
+  version             Int      @unique
+  /// HomepageContent document (validated by @aureva/shared homepageContentSchema)
+  content             Json
+  note                String?
+  publishedById       String?
+  publishedByName     String?
+  restoredFromVersion Int?
+  createdAt           DateTime @default(now())
+
+  liveFor HomepageConfiguration?
+
+  @@map("homepage_revisions")
+}
+
+/// Singleton (id = "default"): the working draft and a pointer to the live revision.
+model HomepageConfiguration {
+  id                  String            @id @default("default")
+  draft               Json
+  /// bumped on every draft save; edits based on an older version are rejected (no lost updates)
+  draftVersion        Int               @default(1)
+  draftUpdatedAt      DateTime          @default(now())
+  draftUpdatedById    String?
+  publishedRevisionId String?           @unique
+  publishedRevision   HomepageRevision? @relation(fields: [publishedRevisionId], references: [id], onDelete: Restrict)
+  updatedAt           DateTime          @updatedAt
+
+  @@map("homepage_configuration")
+}

@@ -20,18 +20,8 @@ export const SITE = {
   social: [{ name: 'Instagram', href: 'https://www.instagram.com/aureva__atelier/' }],
 } as const;
 
-/**
- * Optional single wide editorial photograph for the homepage hero (ideally ~2:1, e.g. 2400x1200).
- * Leave as null until you have one: the hero then composes itself from catalogue photography.
- * Use a path under /public or a Cloudinary URL.
- */
-export const HERO_IMAGE: { src: string; alt: string } | null = null;
-
-/** Product slugs whose first photo leads the hero when HERO_IMAGE is not set (falls back to newest). */
-export const HERO_PRODUCT_SLUGS = ['nysa', 'eza'] as const;
-
-/** Collection highlighted in the homepage summer section (data comes from the API). */
-export const HOME_SUMMER_COLLECTION = 'ava-summer';
+// Hero, banners, announcements and homepage section order are managed in the admin
+// (Homepage Management) and served by the API - see components/home/homepage-view.tsx.
 
 export const NAV_LINKS = [
   { href: '/new-arrivals', label: 'New Arrivals' },
@@ -40,11 +30,6 @@ export const NAV_LINKS = [
   { href: '/dresses', label: 'Dresses' },
   { href: '/collections', label: 'Collections' },
   { href: '/about-us', label: 'About Us' },
-] as const;
-
-export const ANNOUNCEMENTS = [
-  { text: 'Complimentary shipping across India on orders above ₹2,999', href: '/shipping' },
-  { text: 'The NOOR collection has arrived — discover it first', href: '/collections/noor' },
 ] as const;
 
 export const FOOTER_COLUMNS = [

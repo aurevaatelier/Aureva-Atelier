@@ -25,12 +25,15 @@ function e2eDatabaseUrl(): string {
 export const E2E_DB = e2eDatabaseUrl();
 process.env.E2E_DATABASE_URL = E2E_DB;
 
+export const E2E_MEDIA_FOLDER = 'aureva-atelier/e2e-homepage';
 const API = 'http://localhost:4100';
 const WEB = 'http://localhost:3100';
 
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
+  // Deletes the test uploads from Cloudinary (only the e2e folder below).
+  globalTeardown: './e2e/global-teardown.ts',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -66,6 +69,8 @@ export default defineConfig({
         CHECKOUT_THROTTLE_LIMIT: '100000',
         LOG_LEVEL: 'warn',
         APP_URL: WEB,
+        // Homepage media uploaded by tests goes to its own folder, removed by global-teardown.
+        HOMEPAGE_MEDIA_FOLDER: E2E_MEDIA_FOLDER,
       },
     },
     {

@@ -12,6 +12,7 @@ import type {
   ProductQuery,
   ProductSummary,
   Suggestion,
+  PublicHomepage,
   TestimonialSummary,
 } from '@aureva/shared';
 
@@ -31,14 +32,19 @@ export class ApiRequestError extends Error {
 interface ApiInit extends RequestInit {
   /** Seconds to cache the response in the Next.js data cache. Omit for no caching. */
   revalidate?: number;
+  /** Cache tags for on-demand revalidation (default: catalog). */
+  tags?: string[];
 }
 
-export async function apiFetch<T>(path: string, { revalidate, ...init }: ApiInit = {}): Promise<T> {
+export async function apiFetch<T>(
+  path: string,
+  { revalidate, tags = ['catalog'], ...init }: ApiInit = {},
+): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init.headers },
     ...(revalidate !== undefined
-      ? { next: { revalidate, tags: ['catalog'] } }
+      ? { next: { revalidate, tags } }
       : { cache: 'no-store' as const }),
   });
   if (!res.ok) {
@@ -107,3 +113,10 @@ export async function getSuggestions(q: string, signal?: AbortSignal): Promise<S
   if (!res.ok) throw new Error('Suggestions unavailable');
   return ((await res.json()) as { items: Suggestion[] }).items;
 }
+
+/**
+ * The published homepage (content managed in the admin). Cached for a minute and revalidated
+ * on demand when the admin publishes, so changes go live without a deployment.
+ */
+export const getHomepage = () =>
+  apiFetch<PublicHomepage>('/homepage', { revalidate: CATALOG_TTL, tags: ['homepage'] });

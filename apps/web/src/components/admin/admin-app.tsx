@@ -171,6 +171,12 @@ function Dashboard({ token, who, onLogout }: { token: string; who: string; onLog
           </button>
         ))}
         <Link
+          href="/admin/homepage"
+          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
+        >
+          Homepage Management →
+        </Link>
+        <Link
           href="/admin/orders"
           className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
         >
