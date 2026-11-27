@@ -5,6 +5,9 @@ import { withSentryConfig } from '@sentry/nextjs/config';
  * deployment, at launch). Staging, previews and the pre-launch site all send `noindex`.
  */
 const indexingAllowed = process.env.SITE_INDEXING === 'allow';
+// Keep dev and production output separate so a build cannot invalidate chunks used by `next dev`.
+const defaultDistDir =
+  process.env.NODE_ENV === 'production' ? '.next-production' : '.next-development';
 
 /** @type {import('next').NextConfig} */
 const securityHeaders = [
@@ -17,8 +20,8 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
-  // Lets a second build (e.g. automated tests) use its own output folder without clobbering a running dev server.
-  distDir: process.env.NEXT_DIST_DIR || '.next',
+  // E2E overrides this with .next-e2e; dev and production use separate defaults above.
+  distDir: process.env.NEXT_DIST_DIR || defaultDistDir,
   reactStrictMode: true,
   poweredByHeader: false,
   // Workspace package ships compiled CJS; no transpile needed, but keep zod single-instance.
