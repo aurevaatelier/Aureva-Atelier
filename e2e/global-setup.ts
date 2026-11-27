@@ -6,7 +6,11 @@ const apiRequire = createRequire(join(__dirname, '..', 'apps', 'api', 'package.j
 const { PrismaClient } = apiRequire('@prisma/client') as typeof import('@prisma/client');
 const bcrypt = apiRequire('bcryptjs') as typeof import('bcryptjs');
 
-export const CUSTOMER = { email: 'e2e.customer@example.com', password: 'Passw0rd!x', name: 'E2E Customer' };
+export const CUSTOMER = {
+  email: 'e2e.customer@example.com',
+  password: 'Passw0rd!x',
+  name: 'E2E Customer',
+};
 export const ADMIN = { email: 'e2e.admin@example.com', password: 'AdminPass1!' };
 
 /** Wipes the e2e database and seeds one purchasable product, a customer and an admin. */
@@ -37,7 +41,11 @@ export default async function globalSetup(): Promise<void> {
         description: 'A dress for end-to-end tests.',
       },
     });
-    for (const [size, qty] of [['S', 20], ['M', 20]] as const) {
+    for (const [size, qty] of [
+      ['S', 20],
+      ['M', 20],
+      ['XL', 0],
+    ] as const) {
       const v = await prisma.productVariant.create({
         data: {
           productId: product.id,
@@ -52,15 +60,30 @@ export default async function globalSetup(): Promise<void> {
       await prisma.inventory.create({ data: { variantId: v.id, quantity: qty } });
       if (size === 'S') {
         await prisma.productImage.create({
-          data: { productId: product.id, variantId: v.id, url: '/products/noor-banner.jpg', altText: 'Test Dress', isPrimary: true },
+          data: {
+            productId: product.id,
+            variantId: v.id,
+            url: '/products/noor-banner.jpg',
+            altText: 'Test Dress',
+            isPrimary: true,
+          },
         });
       }
     }
     await prisma.user.create({
-      data: { email: CUSTOMER.email, name: CUSTOMER.name, passwordHash: await bcrypt.hash(CUSTOMER.password, 4) },
+      data: {
+        email: CUSTOMER.email,
+        name: CUSTOMER.name,
+        passwordHash: await bcrypt.hash(CUSTOMER.password, 4),
+      },
     });
     await prisma.adminUser.create({
-      data: { email: ADMIN.email, name: 'E2E Admin', role: 'MANAGER', passwordHash: await bcrypt.hash(ADMIN.password, 4) },
+      data: {
+        email: ADMIN.email,
+        name: 'E2E Admin',
+        role: 'MANAGER',
+        passwordHash: await bcrypt.hash(ADMIN.password, 4),
+      },
     });
   } finally {
     await prisma.$disconnect();

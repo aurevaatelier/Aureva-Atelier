@@ -44,6 +44,31 @@ test('guest wishlist merges on sign-in and variant selection adds to the existin
   await expect(page.getByRole('button', { name: /Open bag \(1\)/ })).toBeVisible();
 });
 
+test('unavailable sizes are disabled in the add-to-bag selector', async ({ page }) => {
+  await saveTestProduct(page);
+  await page.goto('/wishlist');
+  await page.getByRole('button', { name: 'Add to Bag' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'XL', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Add to Bag' })).toBeDisabled();
+});
+
+test('logging out clears the previous account wishlist from the storefront', async ({ page }) => {
+  await page.goto('/account');
+  await page.getByLabel('Email').fill(CUSTOMER.email);
+  await page.getByLabel('Password', { exact: true }).fill(CUSTOMER.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Account sections' })).toBeVisible();
+  await page.goto('/shop');
+  const addHeart = page.getByRole('button', { name: 'Add Test Dress to wishlist' });
+  if (await addHeart.count()) await addHeart.click();
+  await expect(page.getByRole('link', { name: 'Wishlist (1)' })).toBeVisible();
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Logout' }).click();
+  await page.goto('/wishlist');
+  await expect(page.getByRole('heading', { name: 'Your wishlist is waiting.' })).toBeVisible();
+});
+
 test('API save failure rolls back the optimistic heart and mobile layout stays within the viewport', async ({
   page,
 }) => {
