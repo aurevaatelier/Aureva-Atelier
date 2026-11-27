@@ -10,6 +10,9 @@ Premium Indian ethnic fashion e-commerce platform (monorepo, npm workspaces).
 | `e2e` | Playwright browser tests (storefront, account, checkout, admin) |
 | `infrastructure/docker` | Docker Compose (PostgreSQL) and the API Dockerfile |
 | `docs/phase-6-orders.md` | Order lifecycle and the full checkout / orders / admin-orders API reference |
+| `docs/deployment.md` | **Production runbook**: hosting setup, secrets, domain, backups, rollback, launch switches |
+| `.github/workflows` | CI (required checks) and the production deploy that runs only after CI passes |
+| `render.yaml`, `apps/web/vercel.json` | API + database (Render) and storefront (Vercel) configuration |
 
 ## Status at a glance
 
@@ -20,13 +23,17 @@ address book, order history, tracking page, customer cancellation and return req
 admin (products, images, prices, stock, shipping fee, coupons, orders, status changes with
 tracking details, notes, cancellations, return decisions, CSV export).
 
+**Infrastructure (Phase 2):** CI/CD, hosting configuration, health probes, error monitoring
+(Sentry, inactive until a DSN is set), backup/restore scripts, a checkout kill-switch and a
+no-indexing gate for the pre-launch site. Hosting accounts, the domain and live deployment are
+pending - see [`docs/deployment.md`](docs/deployment.md).
+
 **Not built yet** - see [Pending work](#pending-work): online payments (Razorpay), courier
-integration (Shiprocket), GST/tax, e-mail delivery in production, the wishlist page, legal pages,
-deployment, monitoring and backups.
+integration (Shiprocket), GST/tax, e-mail delivery in production, the wishlist page, legal pages.
 
 ## Requirements
 
-- Node.js 20+ and npm
+- Node.js 24 (see `.nvmrc`) and npm
 - Docker (Docker Desktop on Windows/macOS) for PostgreSQL - it must be running for the API and for
   every test command
 - Google Chrome for the browser tests (or Playwright's bundled Chromium, see [Testing](#testing))
@@ -65,6 +72,9 @@ Admin -> Shipping & coupons). Swagger UI is at <http://localhost:4000/api/docs> 
 | `npm run db:seed -w @aureva/api` | Seed the catalogue and the first admin |
 | `npm run prisma:studio -w @aureva/api` | Browse the database |
 | `npm run images:upload -w @aureva/api` | Upload the original product photos to Cloudinary (needs `CLOUDINARY_URL`) |
+| `npm run monitoring:test -w @aureva/api` | Send one labelled test error to Sentry (needs `SENTRY_DSN`) |
+| `infrastructure/db/backup.sh <DATABASE_URL>` | Read-only logical backup + row-count manifest (Docker) |
+| `infrastructure/db/restore-check.sh <file.dump>` | Restore into a scratch DB, verify every table, drop it |
 
 ## Testing
 
@@ -73,7 +83,7 @@ against a database whose name does not end in the expected suffix, because they 
 
 | Suite | Command | Database | Notes |
 |---|---|---|---|
-| API (Jest + Supertest) | `npm run test:api` | `<your db>_test` (or `TEST_DATABASE_URL`) | 8 suites, 180 tests. Real PostgreSQL; e-mail provider faked. |
+| API (Jest + Supertest) | `npm run test:api` | `<your db>_test` (or `TEST_DATABASE_URL`) | 11 suites, 214 tests. Real PostgreSQL; e-mail provider faked. |
 | Browser (Playwright) | `npm run test:e2e` | `<your db>_e2e` (or `E2E_DATABASE_URL`) | 13 tests. Starts its own API on :4100 and web on :3100 (build folder `.next-e2e`), so it does not disturb running dev servers. |
 
 The `_test` / `_e2e` databases must exist and be migrated once:
@@ -94,14 +104,23 @@ Refresh tokens and password-reset tokens are stored hashed.
 
 ## Environment variables
 
-Copy `.env.example` to `.env` (and to `apps/api/.env`). Never commit real values. Production refuses
-to start with placeholder JWT secrets.
+Copy `.env.example` to `.env` (and to `apps/api/.env`) for local development. Staging/production
+names are listed in `.env.production.example`; their values live only in the hosting dashboards.
+Never commit real values. In production the API refuses to start with weak or placeholder JWT
+secrets (64+ random characters, different from each other), wildcard or non-https CORS origins, a
+non-https `APP_URL`, debug logging, a TLS-disabled database URL or the test-only rate-limit override.
 
 **API** (`apps/api`, validated at boot in `src/config/env.ts`)
 
 | Variable | Purpose |
 |---|---|
 | `NODE_ENV` | `development`, `test` or `production` |
+| `APP_ENV` | Deployment label for logs/monitoring (`production`, `staging`) |
+| `TRUST_PROXY_HOPS` | Reverse proxies in front of the API (Render: `1`) so rate limits see the real client IP |
+| `REQUEST_TIMEOUT_MS` | Abandon requests after this long (default 30000) |
+| `DATABASE_CONNECTION_LIMIT`, `DATABASE_POOL_TIMEOUT` | Prisma pool size / wait (optional) |
+| `CHECKOUT_ENABLED` | `false` keeps the shop browsable but refuses new orders (pre-launch) |
+| `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE` | API error monitoring (nothing is sent without a DSN) |
 | `API_PORT`, `API_GLOBAL_PREFIX` | Port (default 4000) and route prefix (default `api`) |
 | `CORS_ORIGINS` | Comma-separated allowed browser origins |
 | `LOG_LEVEL` | pino log level |
@@ -128,6 +147,9 @@ to start with placeholder JWT secrets.
 | `NEXT_PUBLIC_SITE_URL` | Canonical site URL (metadata, sitemap, robots) |
 | `LISTING_PAGE_SIZE` | Products per listing page (default 12) |
 | `NEXT_DIST_DIR` | Alternative build folder (used by the browser tests) |
+| `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SENTRY_DSN` | Browser/server error monitoring (the DSN is a public key) |
+| `SITE_INDEXING` | `allow` lets search engines index the site; anything else sends `noindex` (keep unset until launch) |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Build-time source-map upload (optional; never `NEXT_PUBLIC`) |
 
 **Tests only:** `TEST_DATABASE_URL`, `E2E_DATABASE_URL`, `E2E_BROWSER_CHANNEL`,
 `RATE_LIMIT_OVERRIDE` (raises the strict per-route limits for test runs; never set it elsewhere).
@@ -156,6 +178,12 @@ fall back to the system font.
 - **Server is the source of truth for money:** the browser sends variant IDs and quantities only.
   Prices, discounts, shipping and totals are computed by the API; amount fields in an order request
   are ignored.
+- **Health:** `GET /api/v1/health/live` (process up), `/health/ready` (database reachable; 503 if
+  not), `/health` (status, version, deployed commit). Responses never include hosts or credentials.
+- **Production hardening:** Express `trust proxy` set from `TRUST_PROXY_HOPS` (forged
+  `X-Forwarded-For` cannot dodge rate limits), request/keep-alive timeouts, Swagger off, generic 5xx
+  messages, structured JSON logs with auth headers, cart tokens and query-string tokens redacted,
+  image uploads checked by declared type **and** file signature, graceful shutdown on SIGTERM.
 - **Stock safety:** each order line is committed with one conditional update inside the order
   transaction, so concurrent orders cannot oversell; DB CHECK constraints back this up. Orders are
   idempotent on a client `idempotencyKey`. Order numbers: `AA-<year>-<6 digits>`.
@@ -245,4 +273,7 @@ Not implemented - do not assume any of these exist:
 - **Storefront:** wishlist page, product reviews UI, legal and policy pages (privacy, terms,
   shipping, refund), contact page and real contact details.
 - **Admin:** sales dashboard, customer management, low-stock report.
-- **Operations:** web deployment and hosting, CI, error monitoring, database backups.
+- **Operations (external, see `docs/deployment.md`):** GitHub remote, Render/Vercel/Sentry
+  accounts and secrets, the domain and DNS, Resend domain verification, first live deploy.
+- **Security upgrades:** Next.js (critical advisory in 14.x), NestJS 11, cookie-based sessions
+  instead of `localStorage` tokens, CSP, admin 2FA.
