@@ -1,0 +1,113 @@
+{
+  "_note": "Fill cloudinaryUrl with `npm run images:upload -w @aureva/api` (needs CLOUDINARY_URL). Originals are uploaded untransformed.",
+  "images": [
+    {
+      "colour": "pistachio-green",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/nysa/pistachio-green.png",
+      "local": "/products/nysa/pistachio-green-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/originals/pistachio-green",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/pistachio-green-bodice.jpg",
+      "local": "/products/nysa/pistachio-green-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/pistachio-green-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/pistachio-green-hem.jpg",
+      "local": "/products/nysa/pistachio-green-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/pistachio-green-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "sea-green",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/nysa/sea-green.png",
+      "local": "/products/nysa/sea-green-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/originals/sea-green",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "sea-green",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/sea-green-bodice.jpg",
+      "local": "/products/nysa/sea-green-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/sea-green-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "sea-green",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/sea-green-hem.jpg",
+      "local": "/products/nysa/sea-green-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/sea-green-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "wine-maroon",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/nysa/wine-maroon.png",
+      "local": "/products/nysa/wine-maroon-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/originals/wine-maroon",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "wine-maroon",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/wine-maroon-bodice.jpg",
+      "local": "/products/nysa/wine-maroon-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/wine-maroon-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "wine-maroon",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/wine-maroon-hem.jpg",
+      "local": "/products/nysa/wine-maroon-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/wine-maroon-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "coral-pink",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/nysa/coral-pink.png",
+      "local": "/products/nysa/coral-pink-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/originals/coral-pink",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "coral-pink",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/coral-pink-bodice.jpg",
+      "local": "/products/nysa/coral-pink-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/coral-pink-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "coral-pink",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/nysa/coral-pink-hem.jpg",
+      "local": "/products/nysa/coral-pink-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/nysa/views/coral-pink-hem",
+      "cloudinaryUrl": null
+    }
+  ]
+}

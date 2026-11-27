@@ -1,0 +1,47 @@
+# ── Dependencies ──
+node_modules/
+
+# ── Build output ──
+dist/
+.next/
+.next-*/
+out/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts.bak
+
+# ── Secrets: every env file except the committed templates ──
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+
+# ── Tests ──
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# ── Database dumps / backups (never commit customer data) ──
+*.sql.gz
+*.dump
+*.backup
+backups/
+
+# ── Logs and temporary files ──
+*.log
+npm-debug.log*
+*.tmp
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# ── Local tooling ──
+.claude/settings.local.json
+.sentryclirc

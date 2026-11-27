@@ -1,0 +1,113 @@
+{
+  "_note": "Fill cloudinaryUrl with `npm run images:upload -w @aureva/api` (needs CLOUDINARY_URL). Originals are uploaded untransformed.",
+  "images": [
+    {
+      "colour": "lilac",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/eza/lilac.png",
+      "local": "/products/eza/lilac-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/originals/lilac",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "lilac",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/lilac-bodice.jpg",
+      "local": "/products/eza/lilac-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/lilac-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "lilac",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/lilac-hem.jpg",
+      "local": "/products/eza/lilac-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/lilac-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/eza/pistachio-green.png",
+      "local": "/products/eza/pistachio-green-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/originals/pistachio-green",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/pistachio-green-bodice.jpg",
+      "local": "/products/eza/pistachio-green-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/pistachio-green-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/pistachio-green-hem.jpg",
+      "local": "/products/eza/pistachio-green-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/pistachio-green-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "powder-blue",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/eza/powder-blue.png",
+      "local": "/products/eza/powder-blue-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/originals/powder-blue",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "powder-blue",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/powder-blue-bodice.jpg",
+      "local": "/products/eza/powder-blue-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/powder-blue-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "powder-blue",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/powder-blue-hem.jpg",
+      "local": "/products/eza/powder-blue-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/powder-blue-hem",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "earthy-brown",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/eza/earthy-brown.png",
+      "local": "/products/eza/earthy-brown-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/originals/earthy-brown",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "earthy-brown",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/earthy-brown-bodice.jpg",
+      "local": "/products/eza/earthy-brown-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/earthy-brown-bodice",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "earthy-brown",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/eza/earthy-brown-hem.jpg",
+      "local": "/products/eza/earthy-brown-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/eza/views/earthy-brown-hem",
+      "cloudinaryUrl": null
+    }
+  ]
+}

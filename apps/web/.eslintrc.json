@@ -1,0 +1,9 @@
+{
+  "root": true,
+  "extends": ["next/core-web-vitals"],
+  "rules": {
+    // Pages-Router-only rule. This app uses the App Router (src/app) and has no pages/ dir, so the
+    // rule can check nothing and only prints a "Pages directory cannot be found" warning.
+    "@next/next/no-html-link-for-pages": "off"
+  }
+}

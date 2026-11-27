@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-ivory text-cocoa-500 font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display text-cocoa-600 font-medium;
+  }
+  ::selection {
+    @apply bg-champagne-200 text-cocoa-700;
+  }
+  :focus-visible {
+    @apply outline-champagne-400 outline outline-2 outline-offset-2;
+  }
+  dialog {
+    @apply m-0 max-h-none max-w-none bg-transparent p-0 text-inherit;
+  }
+  dialog::backdrop {
+    background: rgba(43, 32, 24, 0.45);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply tracking-luxe text-champagne-600 text-[11px] font-medium uppercase;
+  }
+  .gold-rule {
+    @apply bg-champagne-400 mx-auto h-px w-16;
+  }
+  .container-luxe {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

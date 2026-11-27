@@ -1,0 +1,23 @@
+{
+  "_note": "Originals only, uploaded untouched. Fill cloudinaryUrl with `npm run images:upload -w @aureva/api`.",
+  "images": [
+    {
+      "colour": "powder-blue",
+      "view": "front",
+      "kind": "original",
+      "source": "apps/web/public/products/ayra/powder-blue-front.png",
+      "local": "/products/ayra/powder-blue-front.png",
+      "cloudinaryPublicId": "aureva-atelier/ayra/originals/powder-blue",
+      "cloudinaryUrl": null
+    },
+    {
+      "colour": "blush-lilac",
+      "view": "front",
+      "kind": "original",
+      "source": "apps/web/public/products/ayra/blush-lilac-front.png",
+      "local": "/products/ayra/blush-lilac-front.png",
+      "cloudinaryPublicId": "aureva-atelier/ayra/originals/blush-lilac",
+      "cloudinaryUrl": null
+    }
+  ]
+}

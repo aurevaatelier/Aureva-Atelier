@@ -1,0 +1,36 @@
+{
+  "name": "aureva-atelier",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @aureva/web",
+    "dev:api": "npm run start:dev -w @aureva/api",
+    "build": "npm run build -w @aureva/shared && npm run build -w @aureva/api && npm run build -w @aureva/web",
+    "lint": "eslint \"apps/**/*.{ts,tsx}\" \"packages/**/*.ts\"",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/api --noEmit && tsc -p apps/api/test --noEmit && tsc -p apps/web --noEmit",
+    "format": "prettier --write .",
+    "db:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
+    "db:down": "docker compose -f infrastructure/docker/docker-compose.yml down",
+    "db:migrate": "npm run prisma:migrate -w @aureva/api",
+    "db:deploy": "npm run prisma:deploy -w @aureva/api",
+    "test:api": "npm test -w @aureva/api",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint": "^8.57.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.3.0",
+    "prettier-plugin-tailwindcss": "^0.6.5",
+    "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

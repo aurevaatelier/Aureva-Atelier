@@ -1,0 +1,86 @@
+{
+  "_note": "Fill cloudinaryUrl with `npm run images:upload -w @aureva/api` (needs CLOUDINARY_URL). Originals are uploaded untransformed.",
+  "images": [
+    {
+      "colour": "pistachio-green",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/ava/AVA Pistachio Aureva Atelier Dress Display.png",
+      "local": "/products/ava/pistachio-green-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/originals/pistachio-green",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705530/aureva-atelier/ava/originals/pistachio-green.png"
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/pistachio-green-bodice.jpg",
+      "local": "/products/ava/pistachio-green-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/pistachio-green-bodice",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705531/aureva-atelier/ava/views/pistachio-green-bodice.jpg"
+    },
+    {
+      "colour": "pistachio-green",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/pistachio-green-hem.jpg",
+      "local": "/products/ava/pistachio-green-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/pistachio-green-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705532/aureva-atelier/ava/views/pistachio-green-hem.jpg"
+    },
+    {
+      "colour": "powder-blue",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/ava/AVA Aureva Atelier Blue Dress Display.png",
+      "local": "/products/ava/powder-blue-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/originals/powder-blue",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705534/aureva-atelier/ava/originals/powder-blue.png"
+    },
+    {
+      "colour": "powder-blue",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/powder-blue-bodice.jpg",
+      "local": "/products/ava/powder-blue-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/powder-blue-bodice",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705536/aureva-atelier/ava/views/powder-blue-bodice.jpg"
+    },
+    {
+      "colour": "powder-blue",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/powder-blue-hem.jpg",
+      "local": "/products/ava/powder-blue-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/powder-blue-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705536/aureva-atelier/ava/views/powder-blue-hem.jpg"
+    },
+    {
+      "colour": "blush-pink",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/ava/AVA Pink Embroidered Tiered Sundress.png",
+      "local": "/products/ava/blush-pink-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/originals/blush-pink",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705540/aureva-atelier/ava/originals/blush-pink.png"
+    },
+    {
+      "colour": "blush-pink",
+      "view": "bodice",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/blush-pink-bodice.jpg",
+      "local": "/products/ava/blush-pink-bodice.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/blush-pink-bodice",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705541/aureva-atelier/ava/views/blush-pink-bodice.jpg"
+    },
+    {
+      "colour": "blush-pink",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/ava/blush-pink-hem.jpg",
+      "local": "/products/ava/blush-pink-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/ava/views/blush-pink-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705541/aureva-atelier/ava/views/blush-pink-hem.jpg"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+import { toApiQueryString } from './listing';
+import type {
+  ApiError,
+  CatalogQuery,
+  CatalogResponse,
+  CategorySummary,
+  CollectionListItem,
+  CollectionSummary,
+  HealthResponse,
+  ListResponse,
+  ProductDetail,
+  ProductQuery,
+  ProductSummary,
+  Suggestion,
+  TestimonialSummary,
+} from '@aureva/shared';
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+
+export class ApiRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: ApiError | null,
+  ) {
+    super(
+      Array.isArray(body?.message) ? body.message.join(', ') : (body?.message ?? 'Request failed'),
+    );
+  }
+}
+
+interface ApiInit extends RequestInit {
+  /** Seconds to cache the response in the Next.js data cache. Omit for no caching. */
+  revalidate?: number;
+}
+
+export async function apiFetch<T>(path: string, { revalidate, ...init }: ApiInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init.headers },
+    ...(revalidate !== undefined
+      ? { next: { revalidate, tags: ['catalog'] } }
+      : { cache: 'no-store' as const }),
+  });
+  if (!res.ok) {
+    throw new ApiRequestError(res.status, (await res.json().catch(() => null)) as ApiError | null);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+/** Storefront data is cached briefly so the homepage is fast but stays fresh. */
+const CATALOG_TTL = 60;
+
+export const getHealth = () => apiFetch<HealthResponse>('/health');
+
+export function getProducts(query: Partial<ProductQuery> = {}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+  const qs = params.size ? `?${params}` : '';
+  return apiFetch<ListResponse<ProductSummary>>(`/products${qs}`, { revalidate: CATALOG_TTL });
+}
+
+/** Product detail is always fresh: price and stock edits in the admin must show up immediately. */
+export const getProduct = (slug: string) =>
+  apiFetch<ProductDetail>(`/products/${encodeURIComponent(slug)}`);
+
+export const getRelatedProducts = (slug: string) =>
+  apiFetch<ListResponse<ProductSummary>>(`/products/${encodeURIComponent(slug)}/related`);
+
+export const getCategories = () =>
+  apiFetch<ListResponse<CategorySummary>>('/categories');
+
+export const getFeaturedCollection = () =>
+  apiFetch<CollectionSummary>('/collections/featured', { revalidate: CATALOG_TTL });
+
+export const getTestimonials = () =>
+  apiFetch<ListResponse<TestimonialSummary>>('/testimonials', { revalidate: CATALOG_TTL });
+
+export const subscribeToNewsletter = (email: string, source = 'homepage') =>
+  apiFetch<{ subscribed: boolean }>('/newsletter/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ email, source }),
+  });
+
+/** Homepage sections degrade gracefully: an API failure hides the section instead of crashing. */
+export async function safe<T>(promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch {
+    return null;
+  }
+}
+
+export const getCollection = (slug: string) =>
+  apiFetch<CollectionSummary>(`/collections/${encodeURIComponent(slug)}`, {
+    revalidate: CATALOG_TTL,
+  });
+
+/** Listings reflect live stock and prices, so they are never cached. */
+export const getCatalog = (query: Partial<CatalogQuery>) =>
+  apiFetch<CatalogResponse>(`/catalog?${toApiQueryString(query)}`);
+
+export const getCollections = () =>
+  apiFetch<ListResponse<CollectionListItem>>('/collections', { revalidate: CATALOG_TTL });
+
+export async function getSuggestions(q: string, signal?: AbortSignal): Promise<Suggestion[]> {
+  const res = await fetch(`${API_URL}/catalog/suggest?q=${encodeURIComponent(q)}`, { signal });
+  if (!res.ok) throw new Error('Suggestions unavailable');
+  return ((await res.json()) as { items: Suggestion[] }).items;
+}

@@ -1,0 +1,113 @@
+{
+  "_note": "Run `npm run images:upload -w @aureva/api` (needs CLOUDINARY_URL) to fill cloudinaryUrl. Originals are uploaded byte-for-byte, no transformation. Seed prefers cloudinaryUrl, falls back to local.",
+  "images": [
+    {
+      "colour": "ombre-dark-blue",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/noor/Blue Aureva Floral Embroidered Kurti.png",
+      "local": "/products/noor/ombre-dark-blue-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/originals/ombre-dark-blue",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705511/aureva-atelier/noor/originals/ombre-dark-blue.png"
+    },
+    {
+      "colour": "ombre-dark-blue",
+      "view": "neckline",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-dark-blue-neckline.jpg",
+      "local": "/products/noor/ombre-dark-blue-neckline.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-dark-blue-neckline",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705512/aureva-atelier/noor/views/ombre-dark-blue-neckline.jpg"
+    },
+    {
+      "colour": "ombre-dark-blue",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-dark-blue-hem.jpg",
+      "local": "/products/noor/ombre-dark-blue-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-dark-blue-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705513/aureva-atelier/noor/views/ombre-dark-blue-hem.jpg"
+    },
+    {
+      "colour": "ombre-yellow",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/noor/Lemon Yellow Floral Embroidered Kurti.png",
+      "local": "/products/noor/ombre-yellow-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/originals/ombre-yellow",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705517/aureva-atelier/noor/originals/ombre-yellow.png"
+    },
+    {
+      "colour": "ombre-yellow",
+      "view": "neckline",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-yellow-neckline.jpg",
+      "local": "/products/noor/ombre-yellow-neckline.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-yellow-neckline",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705517/aureva-atelier/noor/views/ombre-yellow-neckline.jpg"
+    },
+    {
+      "colour": "ombre-yellow",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-yellow-hem.jpg",
+      "local": "/products/noor/ombre-yellow-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-yellow-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705518/aureva-atelier/noor/views/ombre-yellow-hem.jpg"
+    },
+    {
+      "colour": "ombre-powder-blue",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/noor/Light Blue Ombré Kurti with Floral Embroidery.png",
+      "local": "/products/noor/ombre-powder-blue-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/originals/ombre-powder-blue",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705521/aureva-atelier/noor/originals/ombre-powder-blue.png"
+    },
+    {
+      "colour": "ombre-powder-blue",
+      "view": "neckline",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-powder-blue-neckline.jpg",
+      "local": "/products/noor/ombre-powder-blue-neckline.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-powder-blue-neckline",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705522/aureva-atelier/noor/views/ombre-powder-blue-neckline.jpg"
+    },
+    {
+      "colour": "ombre-powder-blue",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-powder-blue-hem.jpg",
+      "local": "/products/noor/ombre-powder-blue-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-powder-blue-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705523/aureva-atelier/noor/views/ombre-powder-blue-hem.jpg"
+    },
+    {
+      "colour": "ombre-pink",
+      "view": "front",
+      "kind": "original",
+      "source": "assets/originals/noor/Pink Ombré Embroidered Kurti Display.png",
+      "local": "/products/noor/ombre-pink-front.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/originals/ombre-pink",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705526/aureva-atelier/noor/originals/ombre-pink.png"
+    },
+    {
+      "colour": "ombre-pink",
+      "view": "neckline",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-pink-neckline.jpg",
+      "local": "/products/noor/ombre-pink-neckline.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-pink-neckline",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705527/aureva-atelier/noor/views/ombre-pink-neckline.jpg"
+    },
+    {
+      "colour": "ombre-pink",
+      "view": "hem",
+      "kind": "derived-crop",
+      "source": "apps/web/public/products/noor/ombre-pink-hem.jpg",
+      "local": "/products/noor/ombre-pink-hem.jpg",
+      "cloudinaryPublicId": "aureva-atelier/noor/views/ombre-pink-hem",
+      "cloudinaryUrl": "https://res.cloudinary.com/dbe4kx8mj/image/upload/v1795705528/aureva-atelier/noor/views/ombre-pink-hem.jpg"
+    }
+  ]
+}

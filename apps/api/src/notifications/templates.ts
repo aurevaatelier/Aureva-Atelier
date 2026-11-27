@@ -1,0 +1,178 @@
+/** Branded transactional e-mail. Pure functions: easy to test, no I/O. */
+
+export type TemplateName =
+  | 'order_placed'
+  | 'order_confirmed'
+  | 'order_processing'
+  | 'order_shipped'
+  | 'order_delivered'
+  | 'order_cancelled'
+  | 'return_requested'
+  | 'refund_initiated'
+  | 'refund_completed'
+  | 'password_reset';
+
+export interface EmailItem {
+  name: string;
+  detail: string;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface EmailPayload {
+  orderNumber: string;
+  customerName?: string;
+  items?: EmailItem[];
+  grandTotal?: number;
+  paymentMethod?: string;
+  trackingUrl?: string | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  reason?: string | null;
+  refundAmount?: number;
+  orderUrl: string;
+}
+
+export interface Rendered {
+  subject: string;
+  html: string;
+  text: string;
+}
+
+const ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
+
+export const inr = (paise: number) =>
+  `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+interface Copy {
+  subject: (p: EmailPayload) => string;
+  heading: string;
+  lead: (p: EmailPayload) => string;
+  showItems?: boolean;
+}
+
+const COPY: Record<TemplateName, Copy> = {
+  password_reset: {
+    subject: () => 'Reset your Aureva Atelier password',
+    heading: 'Reset your password',
+    lead: () =>
+      'We received a request to reset the password for your account. Use the button below to choose a new one. This link can be used once and expires in one hour. If you did not ask for this, you can safely ignore this email.',
+  },
+  order_placed: {
+    subject: (p) => `Thank you — order ${p.orderNumber} received`,
+    heading: 'Your order is placed',
+    lead: () =>
+      'Thank you for choosing Aureva Atelier. We have received your order and will begin preparing it shortly.',
+    showItems: true,
+  },
+  order_confirmed: {
+    subject: (p) => `Order ${p.orderNumber} confirmed`,
+    heading: 'Your order is confirmed',
+    lead: () => 'Your order has been confirmed and is queued for preparation.',
+    showItems: true,
+  },
+  order_processing: {
+    subject: (p) => `Order ${p.orderNumber} is being prepared`,
+    heading: 'We are preparing your order',
+    lead: () => 'Our artisans are carefully preparing your order for dispatch.',
+  },
+  order_shipped: {
+    subject: (p) => `Order ${p.orderNumber} has shipped`,
+    heading: 'Your order is on its way',
+    lead: (p) =>
+      [
+        'Your order has been handed to our delivery partner.',
+        p.carrier ? `Carrier: ${p.carrier}.` : '',
+        p.trackingNumber ? `Tracking number: ${p.trackingNumber}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+  },
+  order_delivered: {
+    subject: (p) => `Order ${p.orderNumber} delivered`,
+    heading: 'Your order has been delivered',
+    lead: () =>
+      'We hope you love it. If anything is not right, you can request a return from your account.',
+  },
+  order_cancelled: {
+    subject: (p) => `Order ${p.orderNumber} cancelled`,
+    heading: 'Your order has been cancelled',
+    lead: (p) => `Your order has been cancelled.${p.reason ? ` Reason: ${p.reason}` : ''}`,
+  },
+  return_requested: {
+    subject: (p) => `Return requested for order ${p.orderNumber}`,
+    heading: 'We have your return request',
+    lead: () => 'Our team will review your request and get back to you soon.',
+  },
+  refund_initiated: {
+    subject: (p) => `Refund initiated for order ${p.orderNumber}`,
+    heading: 'Your refund has been initiated',
+    lead: (p) =>
+      `We have started a refund${p.refundAmount !== undefined ? ` of ${inr(p.refundAmount)}` : ''}. We will email you again once it is confirmed.`,
+  },
+  refund_completed: {
+    subject: (p) => `Refund completed for order ${p.orderNumber}`,
+    heading: 'Your refund is complete',
+    lead: (p) =>
+      `Your refund${p.refundAmount !== undefined ? ` of ${inr(p.refundAmount)}` : ''} has been confirmed. It may take a few working days to appear in your account.`,
+  },
+};
+
+export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
+  const c = COPY[template];
+  const rows =
+    c.showItems && p.items?.length
+      ? p.items
+          .map(
+            (i) =>
+              `<tr><td style="padding:12px 0;border-bottom:1px solid #e6dccd;font-size:14px;color:#3b2f2a">${esc(i.name)}<br><span style="color:#8a7a6c;font-size:12px">${esc(i.detail)} · Qty ${i.quantity}</span></td><td align="right" style="padding:12px 0;border-bottom:1px solid #e6dccd;font-size:14px;color:#3b2f2a">${inr(i.lineTotal)}</td></tr>`,
+          )
+          .join('')
+      : '';
+  const totalRow =
+    rows && p.grandTotal !== undefined
+      ? `<tr><td style="padding:14px 0;font-size:14px;color:#3b2f2a"><strong>Total${p.paymentMethod ? ` (${esc(p.paymentMethod)})` : ''}</strong></td><td align="right" style="padding:14px 0;font-size:14px;color:#3b2f2a"><strong>${inr(p.grandTotal)}</strong></td></tr>`
+      : '';
+  const items = rows
+    ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dccd;margin-top:20px">${rows}${totalRow}</table>`
+    : '';
+  const greeting = p.customerName ? `Dear ${esc(p.customerName)},` : 'Hello,';
+  const link = p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl;
+  const html = `<!doctype html><html><body style="margin:0;background:#f6eee3;font-family:Georgia,'Times New Roman',serif">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
+<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fbf8f3;border:1px solid #e6dccd">
+<tr><td align="center" style="padding:28px 24px 8px;letter-spacing:.28em;text-transform:uppercase;font-size:13px;color:#3b2f2a">Aureva Atelier</td></tr>
+<tr><td style="padding:8px 36px 32px;color:#3b2f2a">
+<h1 style="font-weight:normal;font-size:24px;margin:16px 0 12px">${esc(c.heading)}</h1>
+<p style="font-size:14px;line-height:1.7;margin:0 0 8px">${greeting}</p>
+<p style="font-size:14px;line-height:1.7;margin:0">${esc(c.lead(p))}</p>
+${p.orderNumber ? `<p style="font-size:12px;color:#8a7a6c;margin:18px 0 0;letter-spacing:.08em">ORDER ${esc(p.orderNumber)}</p>` : ''}
+${items}
+<p style="margin:28px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#3b2f2a;color:#fbf8f3;text-decoration:none;padding:12px 26px;font-size:12px;letter-spacing:.18em;text-transform:uppercase">${template === 'password_reset' ? 'Reset your password' : 'View your order'}</a></p>
+</td></tr>
+<tr><td align="center" style="padding:18px;border-top:1px solid #e6dccd;font-size:11px;color:#8a7a6c">Handcrafted Chikankari · Aureva Atelier</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [
+    c.heading,
+    '',
+    p.customerName ? `Dear ${p.customerName},` : 'Hello,',
+    c.lead(p),
+    ...(p.orderNumber ? [`Order ${p.orderNumber}`] : []),
+    ...(c.showItems && p.items
+      ? p.items.map((i) => `- ${i.name} (${i.detail}) x${i.quantity}  ${inr(i.lineTotal)}`)
+      : []),
+    ...(c.showItems && p.grandTotal !== undefined ? [`Total: ${inr(p.grandTotal)}`] : []),
+    '',
+    `${template === 'password_reset' ? 'Reset your password' : 'View your order'}: ${link}`,
+    '',
+    'Aureva Atelier',
+  ].join('\n');
+  return { subject: c.subject(p), html, text };
+}
