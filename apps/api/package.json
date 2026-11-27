@@ -13,7 +13,8 @@
     "db:seed": "ts-node prisma/seed.ts",
     "images:upload": "ts-node scripts/upload-images.ts",
     "test": "jest --runInBand",
-    "test:unit": "jest --runInBand test/unit"
+    "test:unit": "jest --runInBand test/unit",
+    "monitoring:test": "ts-node scripts/monitoring-test.ts"
   },
   "dependencies": {
     "@aureva/shared": "*",
@@ -27,6 +28,7 @@
     "@nestjs/terminus": "^10.2.3",
     "@nestjs/throttler": "^6.0.0",
     "@prisma/client": "^5.20.0",
+    "@sentry/node": "11.12.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.5.1",
     "helmet": "^7.1.0",

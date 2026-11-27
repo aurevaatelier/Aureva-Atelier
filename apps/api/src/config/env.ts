@@ -1,11 +1,23 @@
 import { z } from 'zod';
 
+const bool = (fallback: 'true' | 'false') => z.enum(['true', 'false']).default(fallback);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** Free-form deployment name used by monitoring (e.g. "staging", "production"). */
+  APP_ENV: z.string().default('local'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_GLOBAL_PREFIX: z.string().default('api'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  /**
+   * Express "trust proxy": how many reverse proxies sit in front of the API. Behind a platform load
+   * balancer (Render) this must be 1 so rate limits key on the real client IP from X-Forwarded-For.
+   * Never "true" - that would let any client spoof its IP.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  /** Milliseconds before a request is abandoned. */
+  REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   DATABASE_URL: z.string().url(),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
@@ -16,7 +28,9 @@ const envSchema = z.object({
   // Image storage (optional until product photos are uploaded from the admin)
   CLOUDINARY_URL: z.string().optional(),
   // Checkout
-  GUEST_CHECKOUT_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Kill-switch: "false" keeps the storefront browsable but refuses new orders. */
+  CHECKOUT_ENABLED: bool('true'),
+  GUEST_CHECKOUT_ENABLED: bool('true'),
   CART_ABANDON_DAYS: z.coerce.number().int().positive().default(30),
   // 0 disables the background sweeper (it can still be run from the admin API)
   MAINTENANCE_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(60),
@@ -32,24 +46,86 @@ const envSchema = z.object({
   EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
   // 0 disables the background e-mail worker
   EMAIL_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(15),
+  // Monitoring (optional; without a DSN nothing is sent)
+  SENTRY_DSN: z.string().url().optional().or(z.literal('')),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
+/** Values that must never reach production: templates, examples and test fixtures. */
+const PLACEHOLDER = /change-?me|placeholder|example|secret-?here|your[-_]|test-|e2e-|dummy|xxxx/i;
+
+/**
+ * Rough strength check for a generated secret: long, and not a short pattern repeated. A value from
+ * `openssl rand -base64 48` / `crypto.randomBytes(48)` passes easily; "aaaa..." or a word does not.
+ */
+function weakSecret(value: string): string | null {
+  if (value.length < 64) return 'must be at least 64 characters (generate it, do not type it)';
+  if (PLACEHOLDER.test(value)) return 'looks like a placeholder or test value';
+  if (new Set(value).size < 20) return 'is not random enough (too few distinct characters)';
+  return null;
+}
+
+const isLocalUrl = (u: string) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i.test(u);
+
+/**
+ * Extra rules for NODE_ENV=production (staging runs in production mode too). Returns every problem
+ * at once so a misconfigured deployment is fixed in one go. Values are never echoed.
+ */
+export function productionProblems(env: Env): string[] {
+  const problems: string[] = [];
+  for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+    const why = weakSecret(env[key]);
+    if (why) problems.push(`${key} ${why}`);
+  }
+  if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+    problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
+  }
+  const origins = env.CORS_ORIGINS.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (origins.length === 0) problems.push('CORS_ORIGINS must list the storefront origin(s)');
+  for (const o of origins) {
+    if (o === '*' || o.includes('*')) problems.push('CORS_ORIGINS must not contain wildcards');
+    else if (!/^https:\/\//.test(o)) problems.push(`CORS_ORIGINS entries must be https:// origins`);
+  }
+  if (isLocalUrl(env.APP_URL) || !env.APP_URL.startsWith('https://')) {
+    problems.push('APP_URL must be the public https:// storefront URL');
+  }
+  if (/[?&]sslmode=disable/i.test(env.DATABASE_URL)) {
+    problems.push('DATABASE_URL must not disable TLS (sslmode=disable)');
+  }
+  if (env.LOG_LEVEL === 'debug' || env.LOG_LEVEL === 'trace') {
+    problems.push('LOG_LEVEL must be info or quieter in production');
+  }
+  if (process.env.RATE_LIMIT_OVERRIDE) {
+    problems.push('RATE_LIMIT_OVERRIDE is a test-only setting and must not be set');
+  }
+  return problems;
+}
+
 /** Used by ConfigModule.validate - fails fast at boot with a readable message. */
 export function validateEnv(raw: Record<string, unknown>): Env {
-  const parsed = envSchema.safeParse(raw);
+  // Hosting platforms (Render, Heroku-style) inject PORT; use it unless API_PORT is set explicitly.
+  const input = { ...raw };
+  if (input.API_PORT === undefined && input.PORT !== undefined) input.API_PORT = input.PORT;
+
+  const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((i) => `  - ${i.path.join('.')}: ${i.message}`)
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
-  if (
-    parsed.data.NODE_ENV === 'production' &&
-    /change-me/.test(parsed.data.JWT_ACCESS_SECRET + parsed.data.JWT_REFRESH_SECRET)
-  ) {
-    throw new Error('Placeholder JWT secrets must not be used in production');
+  if (parsed.data.NODE_ENV === 'production') {
+    const problems = productionProblems(parsed.data);
+    if (problems.length) {
+      throw new Error(
+        `Unsafe production configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+      );
+    }
   }
   return parsed.data;
 }

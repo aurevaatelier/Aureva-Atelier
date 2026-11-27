@@ -1,0 +1,79 @@
+# Render Blueprint for the API and its database. Apply with: Render Dashboard -> New -> Blueprint
+# -> select this repository. Review the plan (paid tiers) before confirming - see docs/deployment.md.
+#
+# Secrets are NOT in this file: every `sync: false` value is entered in the Render dashboard.
+services:
+  - type: web
+    name: aureva-api
+    runtime: node
+    plan: starter # always-on; the free plan sleeps and is not suitable for a live shop
+    region: singapore # closest Render region to India
+    branch: main
+    # Deploys are triggered by GitHub Actions only after CI passes (.github/workflows/deploy.yml).
+    autoDeploy: false
+    buildCommand: >-
+      npm ci &&
+      npm run build -w @aureva/shared &&
+      npx -w @aureva/api prisma generate &&
+      npm run build -w @aureva/api
+    # Applies pending migrations before the new version receives traffic; a failed migration
+    # aborts the deploy and the previous version keeps serving. Never `migrate reset` here.
+    preDeployCommand: npx -w @aureva/api prisma migrate deploy
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Render's load balancer is the single proxy in front of the service.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      # Public checkout stays closed until launch is approved.
+      - key: CHECKOUT_ENABLED
+        value: 'false'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aureva-db
+          property: connectionString
+      - key: DATABASE_CONNECTION_LIMIT
+        value: '10'
+      - key: DATABASE_POOL_TIMEOUT
+        value: '20'
+      # Generate each with: node -e "console.log(require('crypto').randomBytes(64).toString('base64url'))"
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      # The storefront origin(s), comma-separated, https only. Temporary: the Vercel production URL.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: RETURN_WINDOW_DAYS
+        value: '7'
+      # Created by Phase 3 / 4 when those integrations ship (left unset until then):
+      #   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
+      #   SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD
+
+databases:
+  - name: aureva-db
+    plan: basic-256mb # paid: daily backups + point-in-time recovery (the free plan has neither)
+    region: singapore
+    postgresMajorVersion: '16'
+    databaseName: aureva
+    user: aureva
+    # No public access: only services in this Render workspace (private network) can connect.
+    ipAllowList: []

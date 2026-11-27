@@ -4,6 +4,14 @@ import Link from 'next/link';
 import { ErrorState } from '@/components/catalog/listing-parts';
 import { getCollections, safe } from '@/lib/api';
 
+/**
+ * Rendered per request, never at build time: a build that runs while the API is unreachable must
+ * not bake an empty or error page into the deployment. Collections are read live on each request,
+ * so a newly published collection appears immediately; if the API is down, the page shows its
+ * error state for that request only (nothing is cached).
+ */
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'Collections',
   description: 'Explore the Aureva Atelier collections.',

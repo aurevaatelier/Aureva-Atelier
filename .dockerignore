@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+apps/web
+.next*
+**/.next*
+.env
+**/.env
+**/.env.*
+!**/.env.example
+test-results
+playwright-report
+assets
+.git

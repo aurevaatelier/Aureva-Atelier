@@ -21,6 +21,7 @@ import { NewsletterModule } from './newsletter/newsletter.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { scrubQuery, scrubUrl } from './common/redact';
 
 @Module({
   imports: [
@@ -43,8 +44,25 @@ import { PrismaModule } from './prisma/prisma.module';
               res.setHeader('x-request-id', id);
               return id;
             },
-            redact: ['req.headers.authorization', 'req.headers.cookie'],
-            autoLogging: { ignore: (req) => req.url?.endsWith('/health') ?? false },
+            // Credentials never reach the logs: auth/cart headers are censored, and access tokens
+            // in query strings (guest order links) are filtered. Request bodies are not logged.
+            redact: {
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'req.headers["x-cart-token"]',
+                'res.headers["set-cookie"]',
+              ],
+              censor: '[Filtered]',
+            },
+            serializers: {
+              req: (req: { url?: string; query?: Record<string, unknown> }) => ({
+                ...req,
+                url: req.url && scrubUrl(req.url),
+                query: req.query && scrubQuery(req.query),
+              }),
+            },
+            autoLogging: { ignore: (req) => /\/health(\/(live|ready))?$/.test(req.url ?? '') },
             transport: isProd
               ? undefined
               : { target: 'pino-pretty', options: { singleLine: true, colorize: true } },

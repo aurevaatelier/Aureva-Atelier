@@ -1,18 +1,28 @@
+// Monitoring first: it must load before the modules it instruments.
+import { Sentry } from './instrument';
 import 'reflect-metadata';
 import { VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
+import type { Server } from 'node:http';
 import { AppModule } from './app.module';
 import type { Env } from './config/env';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   const config = app.get(ConfigService<Env, true>);
   const logger = app.get(Logger);
   app.useLogger(logger);
+  const isProd = config.get('NODE_ENV', { infer: true }) === 'production';
+
+  // Behind a platform load balancer the client IP arrives in X-Forwarded-For. Trusting exactly the
+  // configured number of hops makes rate limits per-client (not per-load-balancer) without letting
+  // clients spoof their address.
+  app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
 
   // Security headers
   app.use(helmet());
@@ -36,10 +46,11 @@ async function bootstrap(): Promise<void> {
   const prefix = config.get('API_GLOBAL_PREFIX', { infer: true });
   app.setGlobalPrefix(prefix);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  // SIGTERM (deploys, scaling) closes the HTTP server and the database pool cleanly.
   app.enableShutdownHooks();
 
-  // Interactive API docs at /<prefix>/docs. Not published in production.
-  if (config.get('NODE_ENV', { infer: true }) !== 'production') {
+  // Interactive API docs at /<prefix>/docs. Never published in production.
+  if (!isProd) {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()
@@ -54,9 +65,24 @@ async function bootstrap(): Promise<void> {
     SwaggerModule.setup(`${prefix}/docs`, app, doc);
   }
 
+  // Timeouts: abandon slow requests; keep idle connections open slightly longer than the load
+  // balancer does (it closes them first, avoiding sporadic 502s on reused sockets).
+  const server = app.getHttpServer() as Server;
+  server.requestTimeout = config.get('REQUEST_TIMEOUT_MS', { infer: true });
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+
   const port = config.get('API_PORT', { infer: true });
-  await app.listen(port);
-  logger.log(`API listening on http://localhost:${port}/${prefix}/v1`);
+  await app.listen(port, '0.0.0.0');
+  logger.log(`API listening on port ${port} at /${prefix}/v1`);
 }
 
-void bootstrap();
+bootstrap().catch(async (err: unknown) => {
+  // A failed start (bad configuration, database unreachable) is reported, then the process exits
+  // so the platform keeps the previous healthy deployment running.
+  // eslint-disable-next-line no-console
+  console.error('Fatal: API failed to start:', err instanceof Error ? err.message : err);
+  Sentry.captureException(err);
+  await Sentry.flush(2000);
+  process.exit(1);
+});

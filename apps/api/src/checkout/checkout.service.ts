@@ -103,8 +103,14 @@ export class CheckoutService {
     return this.config.get('GUEST_CHECKOUT_ENABLED', { infer: true }) === 'true';
   }
 
+  /** CHECKOUT_ENABLED=false keeps the shop browsable but refuses every new order. */
+  get checkoutEnabled(): boolean {
+    return this.config.get('CHECKOUT_ENABLED', { infer: true }) === 'true';
+  }
+
   getConfig(): CheckoutConfig {
     return {
+      checkoutEnabled: this.checkoutEnabled,
       guestCheckout: this.guestCheckout,
       paymentMethods: [
         {
@@ -132,6 +138,14 @@ export class CheckoutService {
     id: Identity,
     input: PlaceOrderInput,
   ): Promise<{ orderNumber: string; accessToken: string }> {
+    if (!this.checkoutEnabled) {
+      throw new BusinessError(
+        'CHECKOUT_DISABLED',
+        'Online ordering is not open yet. Your bag has been saved.',
+        undefined,
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     if (!this.guestCheckout && !id.userId) {
       throw new BusinessError(
         'LOGIN_REQUIRED',

@@ -4,6 +4,8 @@ export interface HealthResponse {
   uptime: number;
   timestamp: string;
   database: 'up' | 'down';
+  /** Deployed git commit (short), when the platform provides it. */
+  commit?: string;
 }
 
 export interface ApiError {
@@ -243,6 +245,8 @@ export interface CartView {
 }
 
 export interface CheckoutConfig {
+  /** false while ordering is switched off (pre-launch / maintenance): no order can be placed. */
+  checkoutEnabled: boolean;
   guestCheckout: boolean;
   paymentMethods: { code: string; label: string; enabled: boolean; note: string | null }[];
 }

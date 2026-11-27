@@ -36,7 +36,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list']],
+  // A stray test.only must never pass CI silently.
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: WEB,
     channel: process.env.E2E_BROWSER_CHANNEL === 'chromium' ? undefined : 'chrome',

@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   description: SITE.description,
   applicationName: SITE.name,
   icons: { icon: '/favicon.ico', apple: '/icon.png' },
-  robots: { index: true, follow: true },
+  robots: SITE.indexingAllowed ? { index: true, follow: true } : { index: false, follow: false },
 };
 
 export const viewport: Viewport = { themeColor: '#F8F1EB', width: 'device-width', initialScale: 1 };

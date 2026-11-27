@@ -28,6 +28,29 @@ export function sniffImage(buf: Buffer): 'png' | 'jpeg' | 'webp' | null {
   return null;
 }
 
+const DECLARED: Record<string, ReturnType<typeof sniffImage>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpeg',
+  'image/jpg': 'jpeg',
+  'image/webp': 'webp',
+};
+
+/**
+ * Validates an upload before it goes anywhere: the declared Content-Type must be an allowed image
+ * type AND agree with the file's real signature. Catches renamed or mislabelled files (an HTML or
+ * SVG file sent as image/png, a PNG labelled as text/html) as well as non-images.
+ */
+export function assertImageUpload(file: { buffer: Buffer; mimetype: string; size: number }): void {
+  if (file.size > MAX_BYTES || file.buffer.length > MAX_BYTES) {
+    throw new BusinessError('IMAGE_TOO_LARGE', 'Images must be 12 MB or smaller.', undefined, 413);
+  }
+  const declared = DECLARED[file.mimetype?.toLowerCase()];
+  const actual = sniffImage(file.buffer);
+  if (!declared || !actual || declared !== actual) {
+    throw new BusinessError('IMAGE_INVALID', 'Upload a PNG, JPEG or WebP image.', undefined, 415);
+  }
+}
+
 /**
  * Stores product photographs on Cloudinary. Originals are uploaded exactly as received: no
  * eager transformations, and a unique public id so an existing asset is never overwritten.

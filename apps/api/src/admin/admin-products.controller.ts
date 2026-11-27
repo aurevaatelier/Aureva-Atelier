@@ -37,7 +37,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminRoles } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 import { adminProductInclude, missingForPublish, toAdminDetail } from './admin-product.mapper';
-import { ImageStorageService } from './image-storage.service';
+import { assertImageUpload, ImageStorageService } from './image-storage.service';
 
 /** The file as delivered by multer (typed locally to avoid an extra types package). */
 interface UploadedImage {
@@ -413,6 +413,7 @@ export class AdminProductsController {
     const variants = this.coloursVariants(row, colour);
     if (!file)
       throw new BusinessError('NO_FILE', 'Attach an image in the "file" field.', undefined, 400);
+    assertImageUpload(file);
     const alt = typeof body.altText === 'string' ? body.altText.trim().slice(0, 200) : '';
 
     const stored = await this.storage.upload(file.buffer, `aureva-atelier/products/${row.slug}`);

@@ -255,6 +255,21 @@ export function CheckoutFlow() {
     );
   }
 
+  if (!config.checkoutEnabled) {
+    return (
+      <div className="container-luxe py-24 text-center">
+        <h1 className="text-4xl">Ordering opens soon</h1>
+        <p className="text-cocoa-400 mx-auto mt-3 max-w-md">
+          We&rsquo;re putting the finishing touches on online ordering. Your bag has been saved, so
+          you can complete your order as soon as we open.
+        </p>
+        <Link href="/shop" className="mt-8 inline-block">
+          <Button size="lg">Continue browsing</Button>
+        </Link>
+      </div>
+    );
+  }
+
   const stepIndex = STEPS.indexOf(step);
 
   return (

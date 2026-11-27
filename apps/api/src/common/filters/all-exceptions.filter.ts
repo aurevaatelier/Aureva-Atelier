@@ -3,6 +3,8 @@ import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 import type { ApiError } from '@aureva/shared';
+import { Sentry } from '../../instrument';
+import { scrubUrl } from '../redact';
 
 /** Single place where every error becomes the same JSON envelope. */
 @Catch()
@@ -18,9 +20,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (statusCode >= 500) {
       this.logger.error(
-        { err: exception, path: req.url, requestId: req.id },
+        { err: exception, path: scrubUrl(req.url), requestId: req.id },
         'Unhandled exception',
       );
+      // Deliberate 503s (readiness probe while the database is down) are reported by the health
+      // check itself, rate-limited; everything else server-side goes to monitoring.
+      const deliberate503 = exception instanceof HttpException && statusCode === 503;
+      if (!deliberate503) {
+        Sentry.withScope((scope) => {
+          scope.setTag('request_id', String(req.id ?? ''));
+          scope.setTag('route', `${req.method} ${req.route?.path ?? 'unmatched'}`);
+          Sentry.captureException(exception);
+        });
+      }
     }
 
     const body: ApiError = {

@@ -5,7 +5,10 @@
 export const SITE = {
   name: 'Aureva Atelier',
   tagline: 'Chikankari · Couture · Timeless',
+  /** Canonical origin (metadata, sitemap, Open Graph). Set per deployment; never hardcoded. */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+  /** Search engines may index the site only when SITE_INDEXING=allow (production, at launch). */
+  indexingAllowed: process.env.SITE_INDEXING === 'allow',
   description:
     'Hand-embroidered chikankari kurtis and couture Indian ethnic wear. Crafted slowly by master artisans, made to be treasured for generations.',
   contact: {

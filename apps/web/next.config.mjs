@@ -1,3 +1,11 @@
+import { withSentryConfig } from '@sentry/nextjs/config';
+
+/**
+ * Search-engine indexing is OFF unless SITE_INDEXING=allow (set it only on the production
+ * deployment, at launch). Staging, previews and the pre-launch site all send `noindex`.
+ */
+const indexingAllowed = process.env.SITE_INDEXING === 'allow';
+
 /** @type {import('next').NextConfig} */
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -5,6 +13,7 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+  ...(indexingAllowed ? [] : [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]),
 ];
 
 const nextConfig = {
@@ -30,4 +39,26 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+/*
+ * Error monitoring. Without SENTRY_AUTH_TOKEN nothing is uploaded and the build needs no network
+ * access. With it (set only in the hosting provider's build environment), source maps are uploaded
+ * to Sentry and then deleted, so they are never served publicly.
+ */
+const hasSentryToken = !!process.env.SENTRY_AUTH_TOKEN;
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  widenClientFileUpload: hasSentryToken,
+  sourcemaps: { disable: !hasSentryToken, deleteSourcemapsAfterUpload: true },
+  // Errors only: tracing, session replay and debug logging are compiled out of the browser bundle.
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true,
+  },
+});

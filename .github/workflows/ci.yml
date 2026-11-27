@@ -1,0 +1,125 @@
+# Required checks for every change. Production deploys (deploy.yml) run only after this succeeds.
+#
+# Test jobs use throwaway PostgreSQL containers on the runner. They never receive production
+# credentials, and the suites' own guards refuse any database not named *_test / *_e2e.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+  NEXT_TELEMETRY_DISABLED: '1'
+  # The PostgreSQL password below (ci_only_not_a_secret) belongs to throwaway service containers.
+
+jobs:
+  quality:
+    name: Lint, typecheck and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build shared package and Prisma client
+        run: |
+          npm run build -w @aureva/shared
+          npx -w @aureva/api prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Production build (no API, no secrets - must succeed on its own)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+  api-tests:
+    name: API tests (Jest + Supertest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aureva
+          POSTGRES_PASSWORD: ci_only_not_a_secret
+          POSTGRES_DB: aureva_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U aureva -d aureva_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://aureva:ci_only_not_a_secret@localhost:5432/aureva_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @aureva/shared
+      - name: Apply migrations to the test database
+        run: npx -w @aureva/api prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+      - run: npm run test:api
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aureva
+          POSTGRES_PASSWORD: ci_only_not_a_secret
+          POSTGRES_DB: aureva_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U aureva -d aureva_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      E2E_DATABASE_URL: postgresql://aureva:ci_only_not_a_secret@localhost:5432/aureva_e2e
+      E2E_BROWSER_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build shared package and Prisma client
+        run: |
+          npm run build -w @aureva/shared
+          npx -w @aureva/api prisma generate
+      - name: Apply migrations to the e2e database
+        run: npx -w @aureva/api prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Upload Playwright report and failure traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
