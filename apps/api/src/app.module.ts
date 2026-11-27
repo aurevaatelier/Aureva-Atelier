@@ -12,6 +12,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { validateEnv } from './config/env';
 import type { Env } from './config/env';
 import { CartModule } from './cart/cart.module';
+import { WishlistModule } from './wishlist/wishlist.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { DeliveryModule } from './delivery/delivery.module';
@@ -86,6 +87,7 @@ import { scrubQuery, scrubUrl } from './common/redact';
     AdminModule,
     CatalogModule,
     CartModule,
+    WishlistModule,
     CheckoutModule,
     OrdersModule,
     DeliveryModule,

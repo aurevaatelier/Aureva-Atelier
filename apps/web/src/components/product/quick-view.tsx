@@ -154,7 +154,7 @@ export function QuickView({ product, open, onClose, initialColorIdx = 0 }: Quick
               type="button"
               aria-pressed={wished}
               aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-              onClick={() => wishlist.toggle(product.id, product.name)}
+              onClick={() => wishlist.toggle(product.id, product.name, undefined, product)}
               className={cn(
                 'border-cocoa-100 hover:border-champagne-400 flex size-11 items-center justify-center border transition-colors',
                 wished ? 'text-danger' : 'text-cocoa-500',

@@ -90,7 +90,7 @@ export function ProductCard({ product, colorSlug, priority = false }: ProductCar
             wished ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`
           }
           aria-pressed={wished}
-          onClick={() => wishlist.toggle(product.id, product.name)}
+          onClick={() => wishlist.toggle(product.id, product.name, undefined, product)}
           className={cn(
             'bg-ivory-50/90 absolute right-3 top-3 z-10 flex size-9 items-center justify-center rounded-full transition-all duration-300 hover:scale-110',
             wished ? 'text-danger' : 'text-cocoa-500 hover:text-danger',

@@ -287,7 +287,7 @@ export function ProductView({
             type="button"
             aria-pressed={wished}
             aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-            onClick={() => wishlist.toggle(product.id, product.name)}
+            onClick={() => wishlist.toggle(product.id, product.name, selected?.variantId, product)}
             className={cn(
               'border-cocoa-100 hover:border-champagne-400 order-2 flex h-12 w-12 shrink-0 items-center justify-center border transition-colors sm:order-3',
               wished ? 'text-danger' : 'text-cocoa-500',
