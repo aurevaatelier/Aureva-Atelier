@@ -49,7 +49,7 @@ interface Filters {
 function ReviewsAdmin({ call, token }: { call: AdminCall; token: string }) {
   const toast = useToast();
   const [filters, setFilters] = useState<Filters>({
-    status: 'PENDING',
+    status: 'PUBLISHED',
     rating: '',
     product: '',
     reported: false,
@@ -83,10 +83,17 @@ function ReviewsAdmin({ call, token }: { call: AdminCall; token: string }) {
   const cards: [string, number | string, Partial<Filters>][] = s
     ? [
         ['Total reviews', s.total, { status: '', reported: false }],
-        ['Pending moderation', s.pending, { status: 'PENDING', reported: false }],
         ['Published', s.published, { status: 'PUBLISHED', reported: false }],
-        ['Rejected', s.rejected, { status: 'REJECTED', reported: false }],
         ['Reported', s.reported, { status: '', reported: true }],
+        ['Hidden', s.hidden, { status: 'HIDDEN', reported: false }],
+        // Only reviews written before automatic publishing can be pending; shown while any remain.
+        ...(s.pending
+          ? ([['Legacy pending', s.pending, { status: 'PENDING', reported: false }]] as [
+              string,
+              number,
+              Partial<Filters>,
+            ][])
+          : []),
         [
           'Average published rating',
           s.averagePublished?.toFixed(1) ?? '—',
@@ -105,8 +112,10 @@ function ReviewsAdmin({ call, token }: { call: AdminCall; token: string }) {
       </Link>
       <h1 className="mt-2 text-4xl">Reviews</h1>
       <p className="text-cocoa-400 mt-1 text-sm">
-        Only verified purchases can be reviewed. Approve on content, never on rating: low ratings
-        are published like any other.
+        Only verified purchases can be reviewed, and valid reviews are published immediately.
+        Moderate after publication: hide spam or abuse (with a reason), remove inappropriate photos,
+        investigate reports and reply. Never moderate on rating; customers&apos; words and ratings
+        cannot be edited.
       </p>
 
       <ul
@@ -148,10 +157,10 @@ function ReviewsAdmin({ call, token }: { call: AdminCall; token: string }) {
             onChange={(e) => setFilters({ ...filters, status: e.target.value })}
           >
             <option value="">All</option>
-            <option value="PENDING">Pending</option>
             <option value="PUBLISHED">Published</option>
-            <option value="REJECTED">Rejected</option>
             <option value="HIDDEN">Hidden</option>
+            <option value="PENDING">Legacy pending</option>
+            <option value="REJECTED">Rejected (legacy)</option>
           </select>
         </label>
         <label className="block">
@@ -401,7 +410,7 @@ function ReviewPanel({
       const v = window.prompt(
         action === 'reject'
           ? 'Why can this review not be published? The customer will see this reason.'
-          : 'Why is this review being unpublished? (kept in the moderation log)',
+          : 'Why is this review being hidden? (kept in the moderation log)',
       );
       if (!v || v.trim().length < 3) return;
       reason = v.trim();
@@ -409,7 +418,7 @@ function ReviewPanel({
     const done = {
       approve: 'Review published',
       reject: 'Review rejected',
-      hide: 'Review unpublished',
+      hide: 'Review hidden',
       restore: 'Review restored',
     }[action];
     void act(
@@ -507,16 +516,27 @@ function ReviewPanel({
                         size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
+                          let reason: string | undefined;
+                          if (!p.hidden) {
+                            const v = window.prompt(
+                              'Why is this photo being removed? (kept in the moderation log)',
+                            );
+                            if (!v || v.trim().length < 3) return;
+                            reason = v.trim();
+                          }
                           void act(
                             'Could not update the photo',
                             `/admin/reviews/${r.id}/photos/${p.id}`,
-                            { method: 'PATCH', body: JSON.stringify({ hidden: !p.hidden }) },
-                            p.hidden ? 'Photo shown' : 'Photo hidden',
-                          )
-                        }
+                            {
+                              method: 'PATCH',
+                              body: JSON.stringify({ hidden: !p.hidden, reason }),
+                            },
+                            p.hidden ? 'Photo restored' : 'Photo removed',
+                          );
+                        }}
                       >
-                        {p.hidden ? 'Show photo' : 'Hide photo'}
+                        {p.hidden ? 'Restore photo' : 'Remove photo…'}
                       </Button>
                     </li>
                   ))}
@@ -525,6 +545,7 @@ function ReviewPanel({
             )}
 
             <div className="flex flex-wrap gap-2">
+              {/* Approve/reject exist only for reviews written before automatic publishing. */}
               {r.status === 'PENDING' && (
                 <>
                   <Button onClick={() => moderate('approve')} loading={busy}>
@@ -537,7 +558,7 @@ function ReviewPanel({
               )}
               {r.status === 'PUBLISHED' && (
                 <Button variant="secondary" onClick={() => moderate('hide')} disabled={busy}>
-                  Unpublish…
+                  Hide…
                 </Button>
               )}
               {r.status === 'HIDDEN' && (
@@ -567,7 +588,7 @@ function ReviewPanel({
 
             <div>
               <label className={label} htmlFor="admin-response">
-                Official response {r.status !== 'PUBLISHED' && '(shown once published)'}
+                Official response {r.status !== 'PUBLISHED' && '(shown while the review is public)'}
               </label>
               <textarea
                 id="admin-response"

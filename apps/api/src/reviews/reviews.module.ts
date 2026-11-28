@@ -8,6 +8,7 @@ import {
   CustomerReviewsController,
   ProductReviewsController,
 } from './reviews.controller';
+import { ReviewRemindersService } from './review-reminders.service';
 import { ReviewsService } from './reviews.service';
 
 @Module({
@@ -15,10 +16,11 @@ import { ReviewsService } from './reviews.service';
   controllers: [ProductReviewsController, CustomerReviewsController, AdminReviewsController],
   providers: [
     ReviewsService,
+    ReviewRemindersService,
     AdminGuard,
     OptionalAuthGuard,
     { provide: REVIEW_PHOTO_STORAGE, useClass: CloudinaryReviewPhotoStorage },
   ],
-  exports: [ReviewsService],
+  exports: [ReviewsService, ReviewRemindersService],
 })
 export class ReviewsModule {}

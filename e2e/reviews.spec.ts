@@ -142,7 +142,7 @@ test('empty state: no fake ratings anywhere before a review is published', async
   await expect(page.getByTestId('card-rating').first()).toBeEmpty();
 });
 
-test('a delivered customer writes a review: validation, keyboard stars, photo preview, pending status', async ({
+test('a delivered customer writes a review: validation, keyboard stars, photo preview, published at once', async ({
   page,
   browser,
 }) => {
@@ -201,37 +201,61 @@ test('a delivered customer writes a review: validation, keyboard stars, photo pr
   }
   await page.screenshot({ path: 'test-results/reviews-form.png' });
   await dialog.getByRole('button', { name: 'Submit review' }).click();
-  await expect(page.getByText('Thank you for your review').first()).toBeVisible();
-  await expect(page.locator('#reviews').getByText(/awaiting approval/)).toBeVisible();
-
-  // Still not public.
+  await expect(page.getByText('Thank you for your review!').first()).toBeVisible();
   await expect(
-    page.locator('#reviews').getByRole('heading', { name: 'No reviews yet' }),
+    page.getByText('Your review has been published successfully.').first(),
   ).toBeVisible();
+  // Public immediately, updated in place (no reload, no admin approval).
+  const section = page.locator('#reviews');
+  await expect(section.getByText(/\(published\)/)).toBeVisible();
+  await expect(page.getByTestId('review-average')).toHaveText('5.0');
+  await expect(page.getByTestId('review-count')).toHaveText('1 review');
+  await expect(section.getByTestId('review-item').first()).toContainText('Fits beautifully');
+  if (cloudinaryConfigured) {
+    await expect(section.getByTestId('review-gallery').getByRole('button')).toHaveCount(1);
+  }
+  await expect(page.getByText(/approval|checked before/i)).toHaveCount(0);
   await page.goto('/account/reviews');
-  await expect(page.getByTestId('review-status')).toHaveText('Awaiting approval');
+  await expect(page.getByTestId('review-status')).toHaveText('Published');
   await page.screenshot({ path: 'test-results/reviews-account.png', fullPage: true });
 });
 
-test('admin approves the review; it and its photo appear with real numbers', async ({
+test('admin moderates after publication: hide with a reason, restore; real numbers everywhere', async ({
   page,
   browser,
 }) => {
   await signInAdmin(page);
+  await expect(page.getByTestId('review-stats')).not.toContainText('Pending');
   const row = page.getByTestId('review-table').locator('tr', { hasText: 'Fits beautifully' });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: 'Review' }).click();
   const panel = page.getByTestId('review-panel');
   await expect(panel.getByText('The chikankari is delicate')).toBeVisible();
   if (cloudinaryConfigured) {
-    // Admins can see pending photos (signed, private) before deciding.
+    // Admins see the customer's photos (signed URLs) in the panel.
     const preview = panel.getByRole('button', { name: 'Enlarge photo' }).locator('img');
     await expect
-      .poll(() => preview.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { timeout: 30_000 })
+      .poll(() => preview.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), {
+        timeout: 30_000,
+      })
       .toBe(true);
   }
   await page.screenshot({ path: 'test-results/reviews-admin.png', fullPage: true });
-  await panel.getByRole('button', { name: 'Approve & publish' }).click();
+  await expect(panel.getByTestId('panel-status')).toHaveText('published');
+  // No approval step in the normal workflow.
+  await expect(panel.getByRole('button', { name: /Approve|Reject/ })).toHaveCount(0);
+
+  // Hide (a reason is required) -> out of the public page and rating; restore -> back.
+  page.once('dialog', (d) => void d.accept('Checking a customer report'));
+  await panel.getByRole('button', { name: 'Hide…' }).click();
+  await expect(panel.getByTestId('panel-status')).toHaveText('hidden');
+  const check = await browser.newPage();
+  await check.goto('/products/test-dress');
+  await expect(
+    check.locator('#reviews').getByRole('heading', { name: 'No reviews yet' }),
+  ).toBeVisible();
+  await check.close();
+  await panel.getByRole('button', { name: 'Restore' }).click();
   await expect(panel.getByTestId('panel-status')).toHaveText('published');
 
   const shopper = await browser.newPage();
@@ -343,7 +367,9 @@ test('mobile: the review section and form fit a phone screen', async ({ browser 
   await phone.close();
 });
 
-test('the customer edits (back to moderation) and then deletes their review', async ({ page }) => {
+test('the customer edits (stays published, rating recomputed) and then deletes their review', async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto('/account/reviews');
   const own = page
@@ -354,13 +380,15 @@ test('the customer edits (back to moderation) and then deletes their review', as
   await own.getByRole('button', { name: 'Edit' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit your review' });
   await dialog.getByRole('radio', { name: /^4 stars/ }).click();
-  await dialog.getByRole('button', { name: 'Resubmit review' }).click();
-  await expect(page.getByTestId('review-status').first()).toHaveText('Awaiting approval');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Your changes have been published.').first()).toBeVisible();
+  await expect(page.getByTestId('review-status').first()).toHaveText('Published');
 
-  // Out of the public rating until approved again: (2+4+1)/3 = 2.3
+  // Still public, with the new rating: (4+2+4+1)/4 = 2.75 -> 2.8
   const shopper = await page.context().browser()!.newPage();
   await shopper.goto('/products/test-dress');
-  await expect(shopper.getByTestId('review-average')).toHaveText('2.3');
+  await expect(shopper.getByTestId('review-average')).toHaveText('2.8');
+  await expect(shopper.getByTestId('review-count')).toHaveText('4 reviews');
   await shopper.close();
 
   page.once('dialog', (d) => void d.accept());

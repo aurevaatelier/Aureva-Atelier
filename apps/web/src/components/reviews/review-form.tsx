@@ -16,7 +16,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { useToast } from '@/components/ui/toast';
 import { clientFetch, errorMessage } from '@/lib/client-api';
 import { cn } from '@/lib/cn';
-import { uploadReviewPhoto } from '@/lib/reviews';
+import { refreshStorefrontRatings, uploadReviewPhoto } from '@/lib/reviews';
 import { StarInput } from './stars';
 
 export interface ReviewTarget {
@@ -41,46 +41,46 @@ interface Tile {
 
 let seq = 0;
 
-/** Write or edit a review. One component for the product page, My Reviews and order details. */
-export function ReviewForm({
-  open,
-  onClose,
-  target,
-  existing,
-  onSaved,
-}: {
-  open: boolean;
+interface FormProps {
   onClose: () => void;
   target: ReviewTarget;
   existing?: OwnReview | null;
   onSaved: (review: OwnReview) => void;
-}) {
+  /** a rating already chosen elsewhere (the homepage review popup) */
+  initialRating?: number;
+  /** the caller shows its own confirmation instead of a toast */
+  quiet?: boolean;
+}
+
+/**
+ * Write or edit a review. One component for the product page, My Reviews, order details and the
+ * homepage review popup (which embeds ReviewFormBody in its own sheet). Valid reviews are
+ * published as soon as they are submitted.
+ */
+export function ReviewForm({ open, ...props }: FormProps & { open: boolean }) {
   return (
     <Overlay
       open={open}
-      onClose={onClose}
-      label={existing ? 'Edit your review' : 'Write a review'}
+      onClose={props.onClose}
+      label={props.existing ? 'Edit your review' : 'Write a review'}
       className="m-0 h-full max-h-none w-full max-w-none sm:m-auto sm:h-auto sm:max-h-[92vh] sm:max-w-2xl"
     >
-      {open && <FormBody {...{ onClose, target, existing, onSaved }} />}
+      {open && <ReviewFormBody {...props} />}
     </Overlay>
   );
 }
 
-function FormBody({
+export function ReviewFormBody({
   onClose,
   target,
   existing,
   onSaved,
-}: {
-  onClose: () => void;
-  target: ReviewTarget;
-  existing?: OwnReview | null;
-  onSaved: (review: OwnReview) => void;
-}) {
+  initialRating,
+  quiet,
+}: FormProps) {
   const toast = useToast();
   const ids = { rating: useId(), title: useId(), body: useId() };
-  const [rating, setRating] = useState(existing?.rating ?? 0);
+  const [rating, setRating] = useState(existing?.rating ?? initialRating ?? 0);
   const [title, setTitle] = useState(existing?.title ?? '');
   const [body, setBody] = useState(existing?.body ?? '');
   const [tiles, setTiles] = useState<Tile[]>(() =>
@@ -186,12 +186,18 @@ function FormBody({
         { method: existing ? 'PATCH' : 'POST', body: JSON.stringify(payload) },
       );
       submitted.current = true;
-      toast.success(
-        existing ? 'Review updated' : 'Thank you for your review',
-        'It will appear once our team has checked it.',
-      );
+      // Product cards and cached listings pick up the new rating without a redeploy.
+      refreshStorefrontRatings();
+      if (!quiet) {
+        toast.success(
+          existing ? 'Review updated' : 'Thank you for your review!',
+          existing
+            ? 'Your changes have been published.'
+            : 'Your review has been published successfully.',
+        );
+      }
       onSaved(saved);
-      onClose();
+      if (!quiet) onClose();
     } catch (err) {
       toast.error('Your review was not saved', errorMessage(err));
     } finally {
@@ -412,16 +418,18 @@ function FormBody({
             </p>
           )}
           <p className="text-cocoa-300 mt-2 text-[11px] leading-relaxed">
-            JPEG, PNG or WebP, up to 5 MB each. Location details are removed from your photos, and
-            they stay private until your review is published.
+            JPEG, PNG or WebP, up to 5 MB each. Location and other hidden details are removed from
+            your photos before they appear with your review.
           </p>
         </div>
       </div>
 
       <footer className="border-cocoa-100 flex items-center justify-between gap-4 border-t px-6 py-4 sm:px-8">
-        <p className="text-cocoa-300 text-[11px]">Reviews are checked before they appear.</p>
+        <p className="text-cocoa-300 text-[11px]">
+          Your review is published straight away. Please keep it honest and respectful.
+        </p>
         <Button type="submit" loading={submitting} disabled={submitting || uploading}>
-          {existing ? 'Resubmit review' : 'Submit review'}
+          {existing ? 'Save changes' : 'Submit review'}
         </Button>
       </footer>
     </form>

@@ -209,7 +209,7 @@ export function ProductReviews({
               {mine.own.status === 'PUBLISHED'
                 ? 'published'
                 : mine.own.status === 'PENDING'
-                  ? 'awaiting approval'
+                  ? 'submitted'
                   : mine.own.status.toLowerCase()}
               )
             </span>

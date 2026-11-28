@@ -143,10 +143,10 @@ const COPY: Record<TemplateName, Copy> = {
       `We hope you are enjoying ${listOf(p.productNames)}. If you have a moment, a short review helps other customers choose well - you can add photographs too. You can turn these emails off from My Reviews.`,
   },
   review_submitted: {
-    subject: () => 'We received your review',
+    subject: () => 'Your review is published',
     heading: 'Thank you for your review',
     lead: (p) =>
-      `Your review of ${listOf(p.productNames)} has been received. Reviews are checked before they appear on the site; we will let you know once it is published.`,
+      `Your review of ${listOf(p.productNames)} has been published on our site. You can edit it at any time from My Reviews.`,
   },
   review_published: {
     subject: () => 'Your review is live',

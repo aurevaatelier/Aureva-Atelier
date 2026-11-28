@@ -164,16 +164,17 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  addresses      Address[]
-  carts          Cart[]
-  orders         Order[]
-  reviews        Review[]
-  wishlist       Wishlist[]
-  refreshTokens  RefreshToken[]
-  passwordResets PasswordResetToken[]
-  reviewPhotos   ReviewPhoto[]
-  helpfulVotes   ReviewHelpfulVote[]
-  reviewReports  ReviewReport[]
+  addresses       Address[]
+  carts           Cart[]
+  orders          Order[]
+  reviews         Review[]
+  wishlist        Wishlist[]
+  refreshTokens   RefreshToken[]
+  passwordResets  PasswordResetToken[]
+  reviewPhotos    ReviewPhoto[]
+  helpfulVotes    ReviewHelpfulVote[]
+  reviewReports   ReviewReport[]
+  reviewReminders ReviewReminder[]
 
   /// e-mails about reviews (invitations after delivery, moderation outcomes)
   reviewEmails Boolean @default(true)
@@ -301,12 +302,13 @@ model Product {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  category    Category         @relation(fields: [categoryId], references: [id])
-  collections Collection[]
-  variants    ProductVariant[]
-  images      ProductImage[]
-  reviews     Review[]
-  wishlist    Wishlist[]
+  category        Category         @relation(fields: [categoryId], references: [id])
+  collections     Collection[]
+  variants        ProductVariant[]
+  images          ProductImage[]
+  reviews         Review[]
+  wishlist        Wishlist[]
+  reviewReminders ReviewReminder[]
 
   @@index([categoryId])
   @@index([status, isFeatured])
@@ -526,9 +528,10 @@ model OrderItem {
   lineTotal   Int // paise
   createdAt   DateTime @default(now())
 
-  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  reviews Review[]
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant         ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  reviews         Review[]
+  reviewReminders ReviewReminder[]
 
   @@index([orderId])
   @@map("order_items")
@@ -579,7 +582,7 @@ model Shipment {
 
 /// A customer review. Only customers who received the product can write one (verified on the
 /// server from their own delivered order), so isVerifiedPurchase is always set by the API.
-/// Nothing is public until an admin publishes it.
+/// Valid reviews are published as soon as they are submitted; admins moderate after publication.
 model Review {
   id                 String       @id @default(cuid())
   productId          String
@@ -589,7 +592,7 @@ model Review {
   rating             Int // 1-5, enforced by CHECK constraint in migration
   title              String?      @db.VarChar(100)
   body               String?
-  status             ReviewStatus @default(PENDING)
+  status             ReviewStatus @default(PUBLISHED)
   isVerifiedPurchase Boolean      @default(false)
   /// snapshot of what was bought
   purchasedColor     String?
@@ -699,6 +702,37 @@ model ReviewModerationLog {
 
   @@index([reviewId, createdAt])
   @@map("review_moderation_logs")
+}
+
+/// The homepage "Your order has arrived" reminder: one per customer and product, created when an
+/// order is delivered (idempotent: the unique key absorbs repeated delivery events). Shown at most
+/// REVIEW_REMINDER_MAX_SHOWS times, never more often than the cooldown, never after expiresAt, and
+/// completed as soon as the customer reviews the product (from anywhere).
+model ReviewReminder {
+  id             String    @id @default(cuid())
+  userId         String
+  productId      String
+  /// the delivered line it is about (photo, colour and size come from here)
+  orderItemId    String?
+  deliveredAt    DateTime
+  /// no automatic reminders after this (delivery + 30 days)
+  expiresAt      DateTime
+  shownCount     Int       @default(0)
+  lastShownAt    DateTime?
+  dismissedAt    DateTime?
+  /// not shown again before this
+  nextReminderAt DateTime  @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, productId])
+  @@index([userId, completedAt, nextReminderAt])
+  @@map("review_reminders")
 }
 
 // ───────────── Admin ─────────────

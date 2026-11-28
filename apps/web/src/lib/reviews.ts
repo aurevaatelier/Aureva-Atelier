@@ -55,7 +55,7 @@ function send(
 
 /**
  * Uploads one photo with progress. Location and other metadata are removed on our server before the
- * photo is stored; it stays private until your review is published.
+ * photo is stored; it is only shown publicly as part of a published review.
  */
 export async function uploadReviewPhoto(
   file: File,
@@ -73,6 +73,24 @@ export async function uploadReviewPhoto(
   throw new PhotoUploadError(
     (Array.isArray(msg) ? msg.join(', ') : msg) || `Upload failed (${res.status}). Please retry.`,
   );
+}
+
+let lastRefresh = 0;
+
+/**
+ * After a review is published, edited or deleted: asks the storefront to refresh its cached
+ * listings (product cards on the homepage and collections carry ratings). Fire-and-forget, at most
+ * once every 10 s from this tab; the product page itself is never cached and updates in place.
+ */
+export function refreshStorefrontRatings() {
+  const auth = getAuth();
+  if (!auth || Date.now() - lastRefresh < 10_000) return;
+  lastRefresh = Date.now();
+  void fetch('/api/revalidate/ratings', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${auth.accessToken}` },
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 export const formatReviewDate = (iso: string) =>

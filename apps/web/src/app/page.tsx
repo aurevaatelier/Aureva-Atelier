@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { HomepageView } from '@/components/home/homepage-view';
+import { ReviewReminderGate } from '@/components/reviews/review-reminder-gate';
 import {
   getCategories,
   getCollection,
@@ -70,6 +71,8 @@ export default async function HomePage() {
           testimonials: testimonials?.items ?? [],
         }}
       />
+      {/* Signed-in customers only, after the page is idle; renders nothing otherwise. */}
+      <ReviewReminderGate />
     </>
   );
 }

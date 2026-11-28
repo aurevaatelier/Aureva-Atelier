@@ -1,5 +1,5 @@
 /**
- * Product reviews. Cloudinary is MOCKED (FakePhotoStorage records uploads, renames and deletions);
+ * Product reviews (published automatically, moderated after publication). Cloudinary is MOCKED (FakePhotoStorage records uploads, renames and deletions);
  * real uploads are verified separately by scripts/verify-cloudinary-reviews.ts and the browser
  * tests. Eligibility always comes from real orders delivered through the admin API.
  */
@@ -174,7 +174,7 @@ describe('Product reviews', () => {
 
   // ───────────── eligibility ─────────────
 
-  it('1. a customer whose order was delivered can submit a verified review (pending, not public)', async () => {
+  it('1. a valid review from a delivered customer is published immediately, no approval needed', async () => {
     const c = await deliveredCustomer('a@example.com');
     const eligible = (
       await ctx.http().get('/api/v1/account/reviews/eligible').set(auth(c.token)).expect(200)
@@ -189,13 +189,23 @@ describe('Product reviews', () => {
     ]);
     const r = (await submit(c.token).expect(201)).body as OwnReview;
     expect(r).toMatchObject({
-      status: 'PENDING',
+      status: 'PUBLISHED',
       rating: 5,
       purchased: { color: 'Blue', size: 'S' },
     });
+    expect(r.publishedAt).not.toBeNull();
     const row = await ctx.prisma.review.findUniqueOrThrow({ where: { id: r.id } });
     expect(row.isVerifiedPurchase).toBe(true);
     expect(row.orderItemId).not.toBeNull();
+    // public straight away: product page, summary and product card
+    expect((await list()).items.map((x) => x.id)).toEqual([r.id]);
+    expect(await summary()).toMatchObject({ count: 1, average: 5 });
+    expect((await productCard()).rating).toEqual({ average: 5, count: 1 });
+    // the homepage reminder for this product is completed
+    const reminder = await ctx.prisma.reviewReminder.findFirstOrThrow({
+      where: { userId: c.userId },
+    });
+    expect(reminder.completedAt).not.toBeNull();
     // e-mail queued in the outbox (Resend is not configured in tests)
     expect(
       await ctx.prisma.notification.count({
@@ -362,15 +372,16 @@ describe('Product reviews', () => {
     expect((await ctx.prisma.review.findUniqueOrThrow({ where: { id: r.id } })).rating).toBe(5);
   });
 
-  it('11. pending, rejected and hidden reviews stay private; public data never exposes contact details', async () => {
+  it('11. hidden reviews leave the public page and rating; public data never exposes contact details', async () => {
     const c = await deliveredCustomer('private@example.com', 'Asha Verma');
     const r = (
       await submit(c.token, { body: '<img src=x onerror=alert(1)> lovely piece' }).expect(201)
     ).body;
+    await moderate(r.id, 'hide', 'Checking a report').expect(200);
     expect((await list()).total).toBe(0);
     expect((await summary()).count).toBe(0);
     expect((await productCard()).rating).toBeNull();
-    await moderate(r.id, 'approve').expect(200);
+    await moderate(r.id, 'restore').expect(200);
     const page = await list();
     expect(page.items[0]!.author).toBe('Asha V.');
     // stored and returned as plain text; the storefront renders it as text, never as HTML
@@ -382,42 +393,82 @@ describe('Product reviews', () => {
 
   // ───────────── moderation ─────────────
 
-  it('12/13. admins approve or reject (with a reason the customer sees); transitions are enforced', async () => {
+  it('12/13. admins hide (reason required) and restore published reviews; transitions are enforced', async () => {
+    const a = await deliveredCustomer('hide@example.com');
+    const r = (await submit(a.token).expect(201)).body;
+    await moderate(r.id, 'hide').expect(400); // reason required
+    await moderate(r.id, 'hide', 'ab').expect(400);
+    const hidden = (await moderate(r.id, 'hide', 'Abusive language').expect(200))
+      .body as AdminReviewDetail;
+    expect(hidden.status).toBe('HIDDEN');
+    await moderate(r.id, 'hide', 'again').expect(409);
+    await moderate(r.id, 'approve').expect(409); // no approval step for published/hidden reviews
+    const restored = (await moderate(r.id, 'restore').expect(200)).body as AdminReviewDetail;
+    expect(restored.status).toBe('PUBLISHED');
+    await moderate(r.id, 'restore').expect(409);
+
+    const logs = await ctx.prisma.reviewModerationLog.findMany({
+      where: { actorType: 'ADMIN' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(logs.map((l) => [l.action, l.reason])).toEqual([
+      ['admin.hide', 'Abusive language'],
+      ['admin.restore', null],
+    ]);
+    expect(await ctx.prisma.auditLog.count({ where: { entityType: 'Review' } })).toBe(2);
+  });
+
+  it('legacy PENDING reviews can still be approved or rejected (with a reason the customer sees)', async () => {
     const a = await deliveredCustomer('appr@example.com');
     const b = await deliveredCustomer('rej@example.com', 'Ravi Kumar');
-    const ra = (await submit(a.token).expect(201)).body;
-    const rb = (
-      await submit(b.token, { rating: 1, body: 'Colour was nothing like the photos.' }).expect(201)
-    ).body;
-
-    const approved = (await moderate(ra.id, 'approve').expect(200)).body as AdminReviewDetail;
-    expect(approved.status).toBe('PUBLISHED');
-    await moderate(rb.id, 'reject').expect(400); // reason required
-    await moderate(rb.id, 'reject', 'Contains a phone number').expect(200);
-    await moderate(rb.id, 'approve').expect(409); // REJECTED -> PUBLISHED is not a lifecycle step
-    await moderate(ra.id, 'reject', 'nope').expect(409);
-
+    const legacy = async (userId: string, rating: number) =>
+      (
+        await ctx.prisma.review.create({
+          data: {
+            productId: fx.productId,
+            userId,
+            rating,
+            body: 'Written before automatic publishing.',
+            status: 'PENDING',
+            isVerifiedPurchase: true,
+          },
+        })
+      ).id;
+    const ra = await legacy(a.userId, 5);
+    const rb = await legacy(b.userId, 1);
+    expect((await moderate(ra, 'approve').expect(200)).body.status).toBe('PUBLISHED');
+    await moderate(rb, 'reject').expect(400); // reason required
+    await moderate(rb, 'reject', 'Contains a phone number').expect(200);
+    await moderate(rb, 'approve').expect(409); // REJECTED -> PUBLISHED is not a lifecycle step
     const mine = (await ctx.http().get('/api/v1/account/reviews').set(auth(b.token)).expect(200))
       .body;
     expect(mine.reviews[0]).toMatchObject({
       status: 'REJECTED',
       rejectionReason: 'Contains a phone number',
     });
-    const logs = await ctx.prisma.reviewModerationLog.findMany({ where: { actorType: 'ADMIN' } });
-    expect(logs.map((l) => l.action).sort()).toEqual(['admin.approve', 'admin.reject']);
-    expect(await ctx.prisma.auditLog.count({ where: { entityType: 'Review' } })).toBe(2);
-    expect(
-      await ctx.prisma.notification.count({
-        where: { template: { in: ['review_published', 'review_rejected'] } },
-      }),
-    ).toBe(2);
+    expect(await summary()).toMatchObject({ count: 1, average: 5 });
   });
 
   it("14. customers and SUPPORT admins cannot moderate; nobody can rewrite a customer's words", async () => {
     const c = await deliveredCustomer('mod@example.com');
     const r = (await submit(c.token).expect(201)).body;
-    await moderate(r.id, 'approve', undefined, c.token).expect(403);
-    await moderate(r.id, 'approve', undefined, support).expect(403);
+    await moderate(r.id, 'hide', 'Spam', c.token).expect(403);
+    await moderate(r.id, 'hide', 'Spam', support).expect(403);
+    await ctx
+      .http()
+      .patch(`/api/v1/admin/reviews/${r.id}/photos/x`)
+      .set(auth(support))
+      .send({ hidden: true, reason: 'Unrelated' })
+      .expect(403);
+    await ctx
+      .http()
+      .delete(`/api/v1/admin/reviews/${r.id}`)
+      .set(auth(support))
+      .send({ reason: 'Spam' })
+      .expect(403);
+    expect((await ctx.prisma.review.findUniqueOrThrow({ where: { id: r.id } })).status).toBe(
+      'PUBLISHED',
+    );
     await ctx.http().get('/api/v1/admin/reviews').set(auth(support)).expect(200);
     await ctx.http().get('/api/v1/admin/reviews').expect(401);
     await ctx
@@ -431,7 +482,7 @@ describe('Product reviews', () => {
       .http()
       .patch(`/api/v1/admin/reviews/${r.id}/moderation`)
       .set(auth(manager))
-      .send({ action: 'approve', rating: 1, body: 'x' })
+      .send({ action: 'hide', reason: 'Checking it', rating: 1, body: 'x' })
       .expect(200);
     expect(await ctx.prisma.review.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({
       rating: 5,
@@ -446,9 +497,9 @@ describe('Product reviews', () => {
     const ids: string[] = [];
     for (const [i, rating] of ratings.entries()) {
       const c = await deliveredCustomer(`r${i}@example.com`, `Person ${i} Example`);
-      ids.push((await submit(c.token, { rating }).expect(201)).body.id);
+      if (i < 3) ids.push((await submit(c.token, { rating }).expect(201)).body.id);
+      else ids.push(c.token);
     }
-    for (const id of ids.slice(0, 3)) await moderate(id, 'approve').expect(200);
     let s = await summary();
     expect(s).toMatchObject({
       count: 3,
@@ -457,8 +508,10 @@ describe('Product reviews', () => {
     });
     expect((await productCard()).rating).toEqual({ average: 4.3, count: 3 });
 
-    await moderate(ids[3]!, 'approve').expect(200); // a 1-star review is published like any other
+    // a 1-star review is published immediately, exactly like a 5-star one
+    ids[3] = (await submit(ids[3]!, { rating: 1 }).expect(201)).body.id;
     s = await summary();
+    expect(s.distribution[1]).toBe(1);
     expect(s).toMatchObject({ count: 4, average: 3.5 });
 
     await moderate(ids[0]!, 'hide', 'Reported for spam').expect(200);
@@ -479,36 +532,68 @@ describe('Product reviews', () => {
     expect([p.ratingCount, p.ratingSum]).toEqual([3, 13]);
   });
 
-  it('editing a published review sends it back to moderation and out of the rating', async () => {
+  it('edited reviews stay published and the rating is recomputed at once', async () => {
     const c = await deliveredCustomer('edit@example.com');
-    const photo = (await upload(c.token, jpegWithGps()).expect(201)).body.id;
-    const r = (await submit(c.token, { photoIds: [photo] }).expect(201)).body;
-    await moderate(r.id, 'approve').expect(200);
-    expect((await summary()).count).toBe(1);
+    const keep = (await upload(c.token, jpegWithGps()).expect(201)).body.id;
+    const drop = (await upload(c.token, jpegWithGps()).expect(201)).body.id;
+    const r = (await submit(c.token, { photoIds: [keep, drop] }).expect(201)).body;
+    const added = (await upload(c.token, jpegWithGps()).expect(201)).body.id;
     const edited = (
       await ctx
         .http()
         .patch(`/api/v1/reviews/${r.id}`)
         .set(auth(c.token))
-        .send(body({ rating: 2, photoIds: [photo] }))
+        .send(body({ rating: 2, body: 'Changed my mind about the fit.', photoIds: [keep, added] }))
         .expect(200)
     ).body as OwnReview;
-    expect(edited).toMatchObject({ status: 'PENDING', rating: 2 });
-    expect((await summary()).count).toBe(0);
-    expect((await productCard()).rating).toBeNull();
-    // the public photo was moved to a new id, so old links stop working
+    expect(edited).toMatchObject({ status: 'PUBLISHED', rating: 2, publishedAt: r.publishedAt });
+    expect(await summary()).toMatchObject({ count: 1, average: 2 });
+    expect((await productCard()).rating).toEqual({ average: 2, count: 1 });
+    const pub = (await list()).items[0]!;
+    expect(pub.body).toBe('Changed my mind about the fit.');
+    expect(pub.photos.map((p) => p.id)).toEqual([keep, added]);
+    // only the photo taken out was re-addressed (old links to it stop working)
     expect(storage.retired).toHaveLength(1);
+    const row = await ctx.prisma.review.findUniqueOrThrow({ where: { id: r.id } });
+    expect([row.isVerifiedPurchase, row.orderItemId]).toEqual([true, expect.any(String)]);
+    expect(
+      await ctx.prisma.reviewModerationLog.findFirst({ where: { action: 'customer.edit' } }),
+    ).toMatchObject({ fromStatus: 'PUBLISHED', toStatus: 'PUBLISHED' });
   });
 
-  it('concurrent moderation keeps the product rating exactly in step with published reviews', async () => {
+  it('editing a hidden review never restores it', async () => {
+    const c = await deliveredCustomer('hidden-edit@example.com');
+    const r = (await submit(c.token).expect(201)).body;
+    await moderate(r.id, 'hide', 'Abusive language').expect(200);
+    const edited = (
+      await ctx
+        .http()
+        .patch(`/api/v1/reviews/${r.id}`)
+        .set(auth(c.token))
+        .send(body({ body: 'Edited after it was hidden.' }))
+        .expect(200)
+    ).body as OwnReview;
+    expect(edited.status).toBe('HIDDEN');
+    expect((await summary()).count).toBe(0);
+  });
+
+  it('concurrent submissions and moderation keep the product rating exactly in step with published reviews', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 6; i++) {
       const c = await deliveredCustomer(`c${i}@example.com`);
-      ids.push((await submit(c.token, { rating: (i % 5) + 1 }).expect(201)).body.id);
+      ids.push(c.token);
     }
-    await Promise.all(ids.map((id) => moderate(id, 'approve').expect(200)));
-    const p = await ctx.prisma.product.findUniqueOrThrow({ where: { id: fx.productId } });
+    // concurrent submissions, then concurrent hides
+    const created = await Promise.all(
+      ids.map((t, i) => submit(t, { rating: (i % 5) + 1 }).expect(201)),
+    );
+    let p = await ctx.prisma.product.findUniqueOrThrow({ where: { id: fx.productId } });
     expect([p.ratingCount, p.ratingSum]).toEqual([6, 1 + 2 + 3 + 4 + 5 + 1]);
+    await Promise.all(
+      created.slice(0, 3).map((r) => moderate(r.body.id, 'hide', 'Spam wave').expect(200)),
+    );
+    p = await ctx.prisma.product.findUniqueOrThrow({ where: { id: fx.productId } });
+    expect([p.ratingCount, p.ratingSum]).toEqual([3, 4 + 5 + 1]);
   });
 
   // ───────────── votes & reports ─────────────
@@ -517,8 +602,6 @@ describe('Product reviews', () => {
     const author = await deliveredCustomer('author@example.com');
     const voter = await registerCustomer(ctx, 'voter@example.com');
     const r = (await submit(author.token).expect(201)).body;
-    await ctx.http().post(`/api/v1/reviews/${r.id}/helpful`).set(auth(voter.token)).expect(404); // not published yet
-    await moderate(r.id, 'approve').expect(200);
     await Promise.all(
       [1, 2, 3].map(() =>
         ctx.http().post(`/api/v1/reviews/${r.id}/helpful`).set(auth(voter.token)).expect(200),
@@ -539,7 +622,6 @@ describe('Product reviews', () => {
     const author = await deliveredCustomer('rep-author@example.com');
     const reporter = await registerCustomer(ctx, 'reporter@example.com');
     const r = (await submit(author.token).expect(201)).body;
-    await moderate(r.id, 'approve').expect(200);
     const send = () =>
       ctx
         .http()
@@ -597,8 +679,7 @@ describe('Product reviews', () => {
     for (const [i, [rating, photo]] of plan.entries()) {
       const c = await deliveredCustomer(`l${i}@example.com`);
       const photoIds = photo ? [(await upload(c.token, jpegWithGps()).expect(201)).body.id] : [];
-      const id = (await submit(c.token, { rating, photoIds }).expect(201)).body.id;
-      await moderate(id, 'approve').expect(200);
+      await submit(c.token, { rating, photoIds }).expect(201);
     }
     const all = await list('?pageSize=3');
     expect([all.total, all.items.length, all.hasMore]).toEqual([7, 3, true]);
@@ -624,14 +705,22 @@ describe('Product reviews', () => {
     const c = await deliveredCustomer('ph@example.com');
     const pid = (await upload(c.token, jpegWithGps()).expect(201)).body.id;
     const r = (await submit(c.token, { photoIds: [pid] }).expect(201)).body;
-    await moderate(r.id, 'approve').expect(200);
     expect((await list()).items[0]!.photos).toHaveLength(1);
     await ctx
       .http()
       .patch(`/api/v1/admin/reviews/${r.id}/photos/${pid}`)
       .set(auth(manager))
       .send({ hidden: true })
+      .expect(400); // a reason is required to remove a published photo
+    await ctx
+      .http()
+      .patch(`/api/v1/admin/reviews/${r.id}/photos/${pid}`)
+      .set(auth(manager))
+      .send({ hidden: true, reason: 'Unrelated photograph' })
       .expect(200);
+    expect(
+      await ctx.prisma.reviewModerationLog.findFirst({ where: { action: 'admin.hide_photo' } }),
+    ).toMatchObject({ reason: 'Unrelated photograph' });
     expect((await list()).items[0]!.photos).toHaveLength(0);
     expect((await summary()).photoCount).toBe(0);
     expect(storage.retired).toHaveLength(1);
@@ -640,7 +729,6 @@ describe('Product reviews', () => {
   it('admin responses are public, removable, and e-mailed to the customer', async () => {
     const c = await deliveredCustomer('resp@example.com');
     const r = (await submit(c.token).expect(201)).body;
-    await moderate(r.id, 'approve').expect(200);
     await ctx
       .http()
       .post(`/api/v1/admin/reviews/${r.id}/response`)
@@ -702,7 +790,6 @@ describe('Product reviews', () => {
   it('customers can delete their own review, which updates the rating', async () => {
     const c = await deliveredCustomer('del@example.com');
     const r = (await submit(c.token).expect(201)).body;
-    await moderate(r.id, 'approve').expect(200);
     await ctx.http().delete(`/api/v1/reviews/${r.id}`).set(auth(c.token)).expect(200);
     expect(await summary()).toMatchObject({ count: 0, average: null });
     expect(
@@ -710,5 +797,123 @@ describe('Product reviews', () => {
     ).toBe(1);
     // ... and may review again
     await submit(c.token).expect(201);
+  });
+
+  // ───────────── automatic checks (no admin approval) ─────────────
+
+  it('spam and contact details are refused automatically; harsh opinions and markup are not', async () => {
+    const c = await deliveredCustomer('spam@example.com');
+    for (const text of [
+      'Great deals at https://cheap-kurtis.example/now',
+      'Visit www.discounts.shop for more!',
+      'Buy here: bestkurtis.com amazing',
+      'Mail me at seller@spam.com for wholesale',
+      'Call 98765 43210 for cheap copies',
+      'Amaaaaaaaaaaaaazing piece honestly',
+      '1234567 !!! ??? ...',
+    ]) {
+      const res = await submit(c.token, { body: text }).expect(422);
+      expect(res.body.code).toBe('REVIEW_SPAM');
+    }
+    // honest, harsh and markup-looking text are all accepted (stored as plain text)
+    const ok = (
+      await submit(c.token, {
+        rating: 1,
+        body: 'Terrible fit, I would not buy again.Me and my sister both <b>returned</b> it.',
+      }).expect(201)
+    ).body as OwnReview;
+    expect(ok.status).toBe('PUBLISHED');
+    expect((await list()).items[0]!.body).toContain('<b>returned</b>');
+    // the refused attempts left nothing behind
+    expect(await ctx.prisma.review.count()).toBe(1);
+  });
+
+  it('refuses the same review text on a second product of the same customer', async () => {
+    const second = await ctx.prisma.product.create({
+      data: {
+        name: 'Garden Kurta',
+        slug: 'garden-kurta',
+        status: 'ACTIVE',
+        basePrice: 150000,
+        categoryId: (await ctx.prisma.category.findFirstOrThrow()).id,
+      },
+    });
+    const v = await ctx.prisma.productVariant.create({
+      data: { productId: second.id, size: 'M', color: 'Ivory', sku: 'GK-M' },
+    });
+    await ctx.prisma.inventory.create({ data: { variantId: v.id, quantity: 5 } });
+    const c = await deliveredCustomer('copy@example.com');
+    await submit(c.token).expect(201);
+    // deliver the second product to the same customer
+    const order = await ctx.prisma.order.findUniqueOrThrow({ where: { id: c.order.id } });
+    const item = await ctx.prisma.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    await ctx.prisma.orderItem.create({
+      data: { ...item, id: undefined, variantId: v.id, productName: 'Garden Kurta', sku: 'GK-M' },
+    });
+    const dup = await submit(
+      c.token,
+      { body: `  ${body().body.toUpperCase()}!! ` },
+      second.id,
+    ).expect(422);
+    expect(dup.body.code).toBe('REVIEW_DUPLICATE_TEXT');
+    await submit(c.token, { body: 'A lighter fabric, perfect for summer.' }, second.id).expect(201);
+  });
+
+  it('publishes eligible legacy PENDING reviews once, and leaves the rest for an admin', async () => {
+    const good = await deliveredCustomer('good@example.com');
+    const spam = await deliveredCustomer('spammy@example.com', 'Ravi Kumar');
+    const reported = await deliveredCustomer('reported@example.com', 'Meera Shah');
+    const stranger = await registerCustomer(ctx, 'stranger@example.com');
+    const rejected = await deliveredCustomer('rejected@example.com', 'Nina Das');
+    const mk = (userId: string, text: string, status: 'PENDING' | 'REJECTED' = 'PENDING') =>
+      ctx.prisma.review.create({
+        data: {
+          productId: fx.productId,
+          userId,
+          rating: 2,
+          body: text,
+          status,
+          isVerifiedPurchase: true,
+        },
+      });
+    const g = await mk(good.userId, 'Honest legacy review, a little short.');
+    const s = await mk(spam.userId, 'Cheap copies at www.fakes.shop today');
+    const r = await mk(reported.userId, 'A review someone has reported.');
+    const n = await mk(stranger.userId, 'Never received this piece at all.');
+    const x = await mk(rejected.userId, 'Rejected earlier by the team.', 'REJECTED');
+    await ctx.prisma.reviewReport.create({
+      data: { reviewId: r.id, userId: good.userId, reason: 'OFFENSIVE' },
+    });
+
+    const svc = ctx.app.get(ReviewsService);
+    const dry = await svc.publishEligiblePending(false);
+    expect(dry).toMatchObject({ pending: 4, eligible: 1, published: 0 });
+    expect(await ctx.prisma.review.count({ where: { status: 'PUBLISHED' } })).toBe(0);
+
+    const run = await svc.publishEligiblePending(true);
+    expect(run.published).toBe(1);
+    const reasons = Object.fromEntries(run.results.map((x) => [x.id, x.reason ?? 'published']));
+    expect(reasons).toEqual({
+      [g.id]: 'published',
+      [s.id]: 'spam check',
+      [r.id]: 'has open reports',
+      [n.id]: 'no delivered purchase',
+    });
+    const statuses = Object.fromEntries(
+      (await ctx.prisma.review.findMany()).map((x) => [x.id, x.status]),
+    );
+    expect(statuses).toEqual({
+      [g.id]: 'PUBLISHED',
+      [s.id]: 'PENDING',
+      [r.id]: 'PENDING',
+      [n.id]: 'PENDING',
+      [x.id]: 'REJECTED',
+    });
+    expect(await summary()).toMatchObject({ count: 1, average: 2 });
+    expect(
+      await ctx.prisma.reviewModerationLog.count({ where: { action: 'system.auto_publish' } }),
+    ).toBe(1);
+    // running it again changes nothing
+    expect((await svc.publishEligiblePending(true)).published).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -25,6 +26,7 @@ import {
   reviewModerationSchema,
   reviewPhotoModerationSchema,
   reviewReportResolutionSchema,
+  reviewReminderDismissSchema,
   reviewReportSchema,
   reviewResponseSchema,
   type AdminReviewQuery,
@@ -45,6 +47,7 @@ import type { MaybeAuthedRequest } from '../common/guards/optional-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { rl } from '../common/rate-limit';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReviewRemindersService } from './review-reminders.service';
 import { ReviewsService, type ModeratorActor } from './reviews.service';
 
 type UserRequest = Request & { user: JwtPayload };
@@ -87,7 +90,42 @@ export class ProductReviewsController {
 @UseGuards(CustomerGuard)
 @Controller()
 export class CustomerReviewsController {
-  constructor(private readonly reviews: ReviewsService) {}
+  constructor(
+    private readonly reviews: ReviewsService,
+    private readonly reminders: ReviewRemindersService,
+  ) {}
+
+  /** Homepage review popup: this customer's due reminders only. Private, never cached. */
+  @Get('account/review-reminders')
+  @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
+  dueReminders(@Req() req: UserRequest) {
+    return this.reminders.due(req.user.sub);
+  }
+
+  @Post('account/review-reminders/dismiss')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
+  dismissReminders(
+    @Body(new ZodValidationPipe(reviewReminderDismissSchema)) body: { ids: string[] },
+    @Req() req: UserRequest,
+  ) {
+    return this.reminders.dismiss(req.user.sub, body.ids);
+  }
+
+  @Post('account/review-reminders/:id/shown')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
+  reminderShown(@Param('id') id: string, @Req() req: UserRequest) {
+    return this.reminders.shown(req.user.sub, id);
+  }
+
+  @Post('account/review-reminders/:id/dismiss')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
+  dismissReminder(@Param('id') id: string, @Req() req: UserRequest) {
+    return this.reminders.dismissOne(req.user.sub, id);
+  }
 
   @Post('products/:productId/reviews')
   @Throttle({ default: { limit: rl(10), ttl: 60_000 } })
@@ -188,7 +226,9 @@ export class CustomerReviewsController {
 const MODERATE: AdminRole[] = ['SUPER_ADMIN', 'MANAGER'];
 
 /**
- * Moderation. Any active admin can read; SUPER_ADMIN / MANAGER can act. Every action is logged
+ * Post-publication moderation. Any active admin can read; SUPER_ADMIN / MANAGER can act (hide with
+ * a reason, restore, remove photos with a reason, respond, resolve reports, delete with a reason;
+ * approve/reject remain only for legacy PENDING reviews). Every action is logged
  * (review moderation log + audit log). There is no endpoint that edits a customer's text or rating.
  */
 @UseGuards(AdminGuard)
@@ -251,10 +291,17 @@ export class AdminReviewsController {
   async photo(
     @Param('reviewId') reviewId: string,
     @Param('photoId') photoId: string,
-    @Body(new ZodValidationPipe(reviewPhotoModerationSchema)) body: { hidden: boolean },
+    @Body(new ZodValidationPipe(reviewPhotoModerationSchema))
+    body: { hidden: boolean; reason?: string },
     @Req() req: AdminRequest,
   ) {
-    return this.reviews.setPhotoHidden(reviewId, photoId, body.hidden, await this.actor(req));
+    return this.reviews.setPhotoHidden(
+      reviewId,
+      photoId,
+      body.hidden,
+      await this.actor(req),
+      body.reason,
+    );
   }
 
   @Patch(':reviewId/reports')

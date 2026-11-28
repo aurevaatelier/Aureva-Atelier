@@ -18,6 +18,15 @@ export const REVIEW_BODY_MAX = 2000;
 
 export const REVIEW_PAGE_SIZE = 6;
 
+/** Homepage review reminder: cooldown after it is shown or dismissed ("Maybe later" / close). */
+export const REVIEW_REMINDER_COOLDOWN_HOURS = 72;
+/** Automatic reminders per product, at most. */
+export const REVIEW_REMINDER_MAX_SHOWS = 3;
+/** No automatic reminders once this many days have passed since delivery. */
+export const REVIEW_REMINDER_WINDOW_DAYS = 30;
+/** Products offered in one popup session (one at a time, "1 of 3"). */
+export const REVIEW_REMINDER_BATCH = 5;
+
 export const REVIEW_SORTS = ['recent', 'highest', 'lowest', 'helpful'] as const;
 
 export const REVIEW_REPORT_REASONS = [

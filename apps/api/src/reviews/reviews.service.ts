@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { ReviewPhoto, ReviewStatus } from '@prisma/client';
 import {
+  REVIEW_BODY_MAX,
+  REVIEW_BODY_MIN,
   REVIEW_PHOTO_MAX_COUNT,
   REVIEW_TRANSITIONS,
   reviewerDisplayName,
@@ -36,7 +38,9 @@ import {
   stripImageMetadata,
   type ReviewImageType,
 } from './image-metadata';
+import { ReviewRemindersService } from './review-reminders.service';
 import { REVIEW_PHOTO_STORAGE, type ReviewPhotoStorage } from './review-photo.storage';
+import { normaliseForDuplicateCheck, reviewSpamReason } from './spam';
 
 type Tx = Prisma.TransactionClient;
 
@@ -85,6 +89,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly mail: NotificationService,
     private readonly config: ConfigService<Env, true>,
     @Inject(REVIEW_PHOTO_STORAGE) private readonly storage: ReviewPhotoStorage,
+    private readonly reminders: ReviewRemindersService,
   ) {}
 
   // ───────────── background cleanup ─────────────
@@ -484,6 +489,39 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────── customer writes ─────────────
 
+  /**
+   * Automatic checks that replace pre-publication moderation: spam patterns, and the same text
+   * pasted on another product. Never the rating: one star publishes exactly like five.
+   */
+  private async screen(
+    userId: string,
+    input: { title: string; body: string },
+    except: { productId: string } | { reviewId: string },
+  ) {
+    const spam = reviewSpamReason(input.title, input.body);
+    if (spam) throw new BusinessError('REVIEW_SPAM', spam, undefined, 422);
+    const mine = await this.prisma.review.findMany({
+      where: {
+        userId,
+        ...('productId' in except
+          ? { productId: { not: except.productId } }
+          : { id: { not: except.reviewId } }),
+      },
+      select: { body: true },
+      take: 200,
+    });
+    const text = normaliseForDuplicateCheck(input.body);
+    if (mine.some((r) => normaliseForDuplicateCheck(r.body ?? '') === text)) {
+      throw new BusinessError(
+        'REVIEW_DUPLICATE_TEXT',
+        'You have already posted this exact review for another piece. Please describe this piece.',
+        undefined,
+        422,
+      );
+    }
+  }
+
+  /** Valid reviews are published immediately; the rating is recomputed in the same transaction. */
   async create(
     userId: string,
     productId: string,
@@ -491,9 +529,17 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   ): Promise<OwnReview> {
     const product = await this.requireProduct(productId);
     const proof = await this.proofOfPurchase(this.prisma, userId, productId);
+    if (await this.prisma.review.findUnique({ where: { productId_userId: { productId, userId } } }))
+      throw this.alreadyReviewed();
+    await this.screen(userId, input, { productId });
     let reviewId: string;
     try {
       reviewId = await this.prisma.$transaction(async (tx) => {
+        // Lock the product row FIRST: inserting a review takes a key-share lock on it (foreign
+        // key), so taking FOR UPDATE only afterwards (in recomputeRating) deadlocks two concurrent
+        // submissions.
+        await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
+        const now = new Date();
         const r = await tx.review.create({
           data: {
             productId,
@@ -502,63 +548,92 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
             rating: input.rating,
             title: input.title || null,
             body: input.body,
-            status: 'PENDING',
+            status: 'PUBLISHED',
+            submittedAt: now,
+            publishedAt: now,
             isVerifiedPurchase: true,
             purchasedColor: proof.color,
             purchasedSize: proof.size,
           },
         });
         await this.setPhotos(tx, userId, r.id, input.photoIds);
-        await this.log(tx, r.id, null, 'customer.submit', null, 'PENDING', null, 'CUSTOMER');
+        await this.recomputeRating(tx, productId);
+        await this.reminders.complete(tx, userId, productId, now);
+        await this.log(tx, r.id, null, 'customer.submit', null, 'PUBLISHED', null, 'CUSTOMER');
         await this.notify(tx, userId, 'review_submitted', [product.name]);
         return r.id;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new BusinessError(
-          'ALREADY_REVIEWED',
-          'You have already reviewed this piece. You can edit your review from My Reviews.',
-          undefined,
-          409,
-        );
+        throw this.alreadyReviewed();
       }
       throw err;
     }
     return this.own(userId, reviewId);
   }
 
-  /** Edits go back to moderation; a published review leaves the public page until re-approved. */
+  private alreadyReviewed() {
+    return new BusinessError(
+      'ALREADY_REVIEWED',
+      'You have already reviewed this piece. You can edit your review from My Reviews.',
+      undefined,
+      409,
+    );
+  }
+
+  /**
+   * Valid edits are published immediately (a published review stays published, with its rating
+   * recomputed). A review an admin hid or rejected keeps that status: editing never restores it
+   * automatically. The verified-purchase link is never changed.
+   */
   async update(
     userId: string,
     reviewId: string,
     input: { rating: number; title: string; body: string; photoIds: string[] },
   ): Promise<OwnReview> {
-    const leftPublic = await this.prisma.$transaction(async (tx) => {
+    const owned = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+      select: { userId: true },
+    });
+    if (!owned || owned.userId !== userId) throw new NotFoundException('Review not found');
+    await this.screen(userId, input, { reviewId });
+    const dropped = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM reviews WHERE id = ${reviewId} FOR UPDATE`;
-      const r = await tx.review.findUnique({
-        where: { id: reviewId },
-        include: { product: { select: { name: true } } },
-      });
+      const r = await tx.review.findUnique({ where: { id: reviewId } });
       if (!r || r.userId !== userId) throw new NotFoundException('Review not found');
+      const now = new Date();
+      const to: ReviewStatus =
+        r.status === 'PUBLISHED' || r.status === 'PENDING' ? 'PUBLISHED' : r.status;
       await tx.review.update({
         where: { id: reviewId },
         data: {
           rating: input.rating,
           title: input.title || null,
           body: input.body,
-          status: 'PENDING',
-          submittedAt: new Date(),
-          publishedAt: null,
-          rejectionReason: null,
+          status: to,
+          submittedAt: now,
+          ...(to === 'PUBLISHED' && { publishedAt: r.publishedAt ?? now }),
         },
       });
-      await this.setPhotos(tx, userId, reviewId, input.photoIds);
-      if (r.status === 'PUBLISHED') await this.recomputeRating(tx, r.productId);
-      await this.log(tx, reviewId, null, 'customer.edit', r.status, 'PENDING', null, 'CUSTOMER');
-      await this.notify(tx, userId, 'review_submitted', [r.product.name]);
-      return r.status === 'PUBLISHED';
+      const removed = await this.setPhotos(tx, userId, reviewId, input.photoIds);
+      if (to === 'PUBLISHED' || r.status === 'PUBLISHED') {
+        await this.recomputeRating(tx, r.productId);
+      }
+      await this.log(tx, reviewId, null, 'customer.edit', r.status, to, null, 'CUSTOMER', {
+        ratingFrom: r.rating,
+        ratingTo: input.rating,
+      });
+      return r.status === 'PUBLISHED' ? removed : [];
     });
-    if (leftPublic) await this.retirePhotos(reviewId);
+    // Photos taken out of a public review stop resolving straight away; the sweep destroys them.
+    for (const p of dropped) {
+      try {
+        const next = await this.storage.retire(p.publicId);
+        await this.prisma.reviewPhoto.update({ where: { id: p.id }, data: { publicId: next } });
+      } catch (err) {
+        this.logger.warn(`could not retire review photo ${p.id}: ${(err as Error).message}`);
+      }
+    }
     return this.own(userId, reviewId);
   }
 
@@ -681,7 +756,7 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         id: r.product.id,
         slug: r.product.slug,
         name: r.product.name,
-        imageUrl: r.orderItem?.imageUrl ?? r.product.images[0]?.url ?? null,
+        imageUrl: r.orderItem?.imageUrl || r.product.images[0]?.url || null,
       },
       purchased: { color: r.purchasedColor, size: r.purchasedSize },
       photos: r.photos.map((p) => ({ ...this.photoView(p), hidden: p.status === 'HIDDEN' })),
@@ -842,6 +917,78 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * One-off move to automatic publishing: publishes PENDING reviews (submitted while approval was
+   * required) that pass every check a new review must pass - delivered purchase by the reviewer,
+   * rating 1-5, text length and spam rules, no open reports, and photos owned by the reviewer.
+   * Anything else stays PENDING for an admin, with the reason returned. Rejected and hidden
+   * reviews are never touched. Dry run unless `apply` is set.
+   */
+  async publishEligiblePending(apply: boolean) {
+    const rows = await this.prisma.review.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { submittedAt: 'asc' },
+      include: {
+        photos: { where: { orphanedAt: null } },
+        _count: { select: { reports: { where: { status: 'OPEN' } } } },
+      },
+    });
+    const results: { id: string; productId: string; published: boolean; reason?: string }[] = [];
+    for (const r of rows) {
+      const body = (r.body ?? '').trim();
+      let reason: string | null = null;
+      if (!Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5) reason = 'invalid rating';
+      else if (body.length < REVIEW_BODY_MIN || body.length > REVIEW_BODY_MAX)
+        reason = 'review text length';
+      else if (reviewSpamReason(r.title ?? '', body)) reason = 'spam check';
+      else if (r._count.reports > 0) reason = 'has open reports';
+      else if (r.photos.some((p) => p.ownerId !== r.userId)) reason = 'photo not owned by reviewer';
+      else {
+        const proof = await this.prisma.orderItem.findFirst({
+          where: deliveredItemWhere(r.userId, r.productId),
+          select: { id: true },
+        });
+        if (!proof) reason = 'no delivered purchase';
+      }
+      if (reason || !apply) {
+        results.push({
+          id: r.id,
+          productId: r.productId,
+          published: false,
+          ...(reason && { reason }),
+        });
+        continue;
+      }
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM reviews WHERE id = ${r.id} FOR UPDATE`;
+        const moved = await tx.review.updateMany({
+          where: { id: r.id, status: 'PENDING' },
+          data: { status: 'PUBLISHED', publishedAt: new Date(), isVerifiedPurchase: true },
+        });
+        if (!moved.count) return;
+        await this.recomputeRating(tx, r.productId);
+        await this.reminders.complete(tx, r.userId, r.productId, new Date());
+        await this.log(
+          tx,
+          r.id,
+          null,
+          'system.auto_publish',
+          'PENDING',
+          'PUBLISHED',
+          null,
+          'SYSTEM',
+        );
+      });
+      results.push({ id: r.id, productId: r.productId, published: true });
+    }
+    return {
+      pending: rows.length,
+      eligible: results.filter((x) => x.published || !x.reason).length,
+      published: results.filter((x) => x.published).length,
+      results,
+    };
+  }
+
+  /**
    * Photos that were public get a new Cloudinary id, so links handed out while the review was
    * published stop working. Best effort, after the transaction; failures are logged.
    */
@@ -894,7 +1041,13 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
     return this.adminDetail(reviewId);
   }
 
-  async setPhotoHidden(reviewId: string, photoId: string, hidden: boolean, actor: ModeratorActor) {
+  async setPhotoHidden(
+    reviewId: string,
+    photoId: string,
+    hidden: boolean,
+    actor: ModeratorActor,
+    reason?: string,
+  ) {
     const wasPublicAndVisible = await this.prisma.$transaction(async (tx) => {
       const p = await tx.reviewPhoto.findFirst({
         where: { id: photoId, reviewId, orphanedAt: null },
@@ -912,12 +1065,13 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
         hidden ? 'admin.hide_photo' : 'admin.show_photo',
         null,
         null,
-        null,
+        reason ?? null,
         'ADMIN',
         { photoId },
       );
       await this.audit(tx, actor, hidden ? 'review.photo.hide' : 'review.photo.show', reviewId, {
         photoId,
+        reason: reason ?? null,
       });
       return hidden && p.status === 'VISIBLE' && p.review?.status === 'PUBLISHED';
     });
@@ -1134,8 +1288,18 @@ export class ReviewsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Called when an order is delivered (inside that transaction): invites a registered customer to
-   * review what they received - once per order, and only if they accept review e-mails.
+   * The single entry point for "this order was delivered", called inside the transaction that
+   * records the delivery (the admin status update today; a verified Shiprocket webhook must call
+   * this same method). Idempotent: repeated delivery events create no duplicate e-mail or reminder.
+   */
+  async onOrderDelivered(tx: Db, orderId: string): Promise<void> {
+    await this.queueInvitation(tx, orderId);
+    await this.reminders.createForOrder(tx, orderId);
+  }
+
+  /**
+   * Invites a registered customer to review what they received - once per order, and only if
+   * they accept review e-mails.
    */
   async queueInvitation(tx: Db, orderId: string): Promise<void> {
     const order = await tx.order.findUnique({

@@ -271,8 +271,8 @@ export class OrdersService {
       },
     });
 
-    // Invite the customer to review what they received (once per order, if they want the e-mails).
-    if (to === 'DELIVERED') await this.reviews.queueInvitation(tx, orderId);
+    // Review invitation e-mail and homepage review reminders (both idempotent per order/product).
+    if (to === 'DELIVERED') await this.reviews.onOrderDelivered(tx, orderId);
 
     const template = STATUS_MAIL[to];
     if (template) {

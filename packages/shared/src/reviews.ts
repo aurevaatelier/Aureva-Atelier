@@ -17,8 +17,9 @@ export * from './review-constants';
 
 /*
  * Product reviews. Only customers who bought and received a product can review it, so every
- * review is a verified purchase. Nothing is public until an admin publishes it, and only
- * published reviews count towards ratings.
+ * review is a verified purchase. Valid reviews are published as soon as they are submitted;
+ * admins moderate after publication (hide, restore, delete). Only published reviews count
+ * towards ratings.
  */
 
 /** Plain text: control characters stripped (newlines kept), trimmed. Always rendered as text. */
@@ -80,7 +81,11 @@ export const reviewReportSchema = z.object({
 export const REVIEW_MODERATION_ACTIONS = ['approve', 'reject', 'hide', 'restore'] as const;
 export type ReviewModerationAction = (typeof REVIEW_MODERATION_ACTIONS)[number];
 
-/** Allowed lifecycle moves: PENDING→PUBLISHED|REJECTED, PUBLISHED→HIDDEN, HIDDEN→PUBLISHED. */
+/**
+ * Allowed lifecycle moves. New reviews are published on submission, so the normal workflow is
+ * PUBLISHED→HIDDEN (reason required) and HIDDEN→PUBLISHED. approve/reject only apply to legacy
+ * PENDING reviews submitted before automatic publishing.
+ */
 export const REVIEW_TRANSITIONS: Record<
   ReviewModerationAction,
   { from: ReviewStatus; to: ReviewStatus }
@@ -97,7 +102,7 @@ export const reviewModerationSchema = z
     reason: text(500).optional(),
   })
   .refine((v) => !['reject', 'hide'].includes(v.action) || (v.reason ?? '').length >= 3, {
-    message: 'Give a reason (shown to the customer for rejections)',
+    message: 'Give a reason (kept in the moderation log; shown to the customer for rejections)',
     path: ['reason'],
   });
 
@@ -105,7 +110,16 @@ export const reviewResponseSchema = z.object({
   /** empty string removes the response */
   response: text(1000),
 });
-export const reviewPhotoModerationSchema = z.object({ hidden: z.boolean() });
+export const reviewPhotoModerationSchema = z
+  .object({ hidden: z.boolean(), reason: text(500).optional() })
+  .refine((v) => !v.hidden || (v.reason ?? '').length >= 3, {
+    message: 'Give a reason for removing this photo',
+    path: ['reason'],
+  });
+
+export const reviewReminderDismissSchema = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1).max(20),
+});
 export const reviewReportResolutionSchema = z.object({
   action: z.enum(['resolve', 'dismiss']),
 });
@@ -196,6 +210,19 @@ export interface ReviewableItem {
   reviewId: string | null;
 }
 
+/** One product in the homepage "Your order has arrived" popup. Only what the popup shows. */
+export interface ReviewReminderItem {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  /** the purchased variant's photo */
+  imageUrl: string | null;
+  color: string | null;
+  size: string | null;
+  deliveredAt: string;
+}
+
 export interface OwnReview {
   id: string;
   status: ReviewStatus;
@@ -208,7 +235,7 @@ export interface OwnReview {
   publishedAt: string | null;
   product: { id: string; slug: string; name: string; imageUrl: string | null };
   purchased: { color: string | null; size: string | null };
-  /** the owner can see their own photos while they wait for moderation */
+  /** the owner also sees photos an admin removed (marked hidden) */
   photos: (ReviewPhotoView & { hidden: boolean })[];
 }
 

@@ -11,13 +11,14 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { clientFetch, errorMessage } from '@/lib/client-api';
 import { cn } from '@/lib/cn';
-import { formatReviewDate } from '@/lib/reviews';
+import { formatReviewDate, refreshStorefrontRatings } from '@/lib/reviews';
 
 const STATUS: Record<ReviewStatus, { label: string; tone: string; note: string }> = {
+  // Only reviews written before automatic publishing can still be in this state.
   PENDING: {
-    label: 'Awaiting approval',
+    label: 'Submitted',
     tone: 'bg-champagne-100 text-cocoa-700',
-    note: 'Our team checks every review before it appears. This usually takes a day or two.',
+    note: 'Saving an edit publishes it.',
   },
   PUBLISHED: {
     label: 'Published',
@@ -27,12 +28,12 @@ const STATUS: Record<ReviewStatus, { label: string; tone: string; note: string }
   REJECTED: {
     label: 'Not published',
     tone: 'bg-danger/10 text-danger',
-    note: 'You can edit and resubmit it.',
+    note: 'Not shown on the product page.',
   },
   HIDDEN: {
     label: 'Hidden',
     tone: 'bg-ivory-300 text-cocoa-600',
-    note: 'Temporarily hidden by our team. Editing sends it back for review.',
+    note: 'Hidden by our team. You can still edit it; contact us if you think this is a mistake.',
   },
 };
 
@@ -63,6 +64,7 @@ export function MyReviewsPage() {
     if (!window.confirm(`Delete your review of ${r.product.name}? This cannot be undone.`)) return;
     try {
       await clientFetch(`/reviews/${r.id}`, { method: 'DELETE' });
+      refreshStorefrontRatings();
       toast.success('Review deleted');
       await load();
     } catch (e) {
