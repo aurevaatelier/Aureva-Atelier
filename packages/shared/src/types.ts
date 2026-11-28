@@ -339,6 +339,8 @@ export interface AdminImage {
 export interface AdminVariantFull {
   id: string;
   sku: string | null;
+  colorCode: string | null;
+  priceOverride: number | null;
   size: string | null;
   sizeNumber: number | null;
   isActive: boolean;
@@ -353,6 +355,7 @@ export interface AdminColour {
   title: string | null;
   hex: string | null;
   hexEnd: string | null;
+  code: string | null;
   variants: AdminVariantFull[];
   images: AdminImage[];
 }
@@ -361,6 +364,7 @@ export interface AdminProductDetail {
   id: string;
   slug: string;
   name: string;
+  productCode: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   isFeatured: boolean;
   categoryId: string;

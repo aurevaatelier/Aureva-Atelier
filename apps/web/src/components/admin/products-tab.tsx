@@ -12,6 +12,7 @@ import { ApiRequestError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
 const msg = (e: unknown) => (e instanceof ApiRequestError ? e.message : 'Request failed');
+const suggestCode = (name: string) => (name.trim().split(/\s+/)[0] || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 24);
 
 export function ProductsTab({ call, token }: { call: Call; token: string }) {
   const toast = useToast();
@@ -20,11 +21,16 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string>();
+  const [newName, setNewName] = useState('');
+  const [newCode, setNewCode] = useState('');
+  const [codeEdited, setCodeEdited] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     try {
       const [p, l] = await Promise.all([
-        call<{ items: AdminProduct[] }>('/admin/products'),
+        call<{ items: AdminProduct[] }>(`/admin/products${search ? `?q=${encodeURIComponent(search)}` : ''}`),
         call<AdminLookups>('/admin/lookups'),
       ]);
       setProducts(p.items);
@@ -32,7 +38,7 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
     } catch (err) {
       setError(msg(err));
     }
-  }, [call]);
+  }, [call, search]);
 
   useEffect(() => {
     void load();
@@ -53,7 +59,7 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
     try {
       const created = await call<{ id: string }>('/admin/products', {
         method: 'POST',
-        body: JSON.stringify({ name: f.get('name'), categoryId: f.get('categoryId') }),
+        body: JSON.stringify({ name: f.get('name'), categoryId: f.get('categoryId'), productCode: newCode || undefined }),
       });
       toast.success('Draft created');
       setCreating(false);
@@ -76,12 +82,33 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
             New product
           </Button>
         </div>
+        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchText.trim()); }}>
+          <Input label="Search name, SKU, colour or size" value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+          <Button type="submit" size="sm" variant="secondary" className="mt-6">Search</Button>
+        </form>
         {creating && (
           <form
             onSubmit={create}
             className="border-cocoa-100 bg-ivory-50 mt-4 space-y-4 border p-4"
           >
-            <Input label="Name" name="name" required />
+            <Input
+              label="Name"
+              name="name"
+              value={newName}
+              onChange={(e) => {
+                setNewName(e.target.value);
+                if (!codeEdited) setNewCode(suggestCode(e.target.value));
+              }}
+              required
+            />
+            <Input
+              label="Product code"
+              name="productCode"
+              value={newCode}
+              onChange={(e) => { setNewCode(e.target.value.toUpperCase()); setCodeEdited(true); }}
+              hint="Suggested from the product name. Used as the stable SKU prefix."
+              required
+            />
             <label className="block">
               <span className="tracking-luxe text-cocoa-400 mb-2 block text-[11px] font-medium uppercase">
                 Category

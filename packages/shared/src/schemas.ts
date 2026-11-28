@@ -301,13 +301,22 @@ const skuSchema = z
   .string()
   .trim()
   .min(2, 'SKU is too short')
-  .max(60)
-  .regex(/^[A-Za-z0-9._-]+$/, 'SKU may contain letters, numbers, . _ - only');
+  .max(64)
+  .regex(/^[A-Za-z0-9-]+$/, 'SKU may contain letters, numbers and hyphens only')
+  .transform((value) => value.toUpperCase());
+const codeSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(24)
+  .regex(/^[A-Za-z0-9]+$/, 'Use letters and numbers only')
+  .transform((value) => value.toUpperCase());
 const hexSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a #RRGGBB colour');
 
 export const adminProductCreateSchema = z.object({
   name: z.string().trim().min(2).max(120),
   categoryId: z.string().min(1),
+  productCode: codeSchema.optional(),
 });
 
 export const adminProductUpdateSchema = z
@@ -344,8 +353,29 @@ const sizeRow = z.object({
   sizeNumber: z.number().int().min(1).max(200).nullable().optional(),
   sku: skuSchema.nullable().optional(),
 });
+export const adminBulkVariantsSchema = z.object({
+  productCode: codeSchema,
+  colours: z.array(z.object({
+    name: z.string().trim().min(2).max(60),
+    code: codeSchema,
+    hex: hexSchema,
+  })).min(1).max(30),
+  sizes: z.array(z.enum(SIZE_CODES)).min(1).max(SIZE_CODES.length),
+  variants: z.array(z.object({
+    color: z.string().trim().min(2).max(60),
+    colorCode: codeSchema,
+    hex: hexSchema,
+    size: z.enum(SIZE_CODES),
+    skuMode: z.enum(['AUTO', 'CUSTOM']).default('AUTO'),
+    sku: skuSchema.optional(),
+    pricePaise: z.number().int().min(0).max(100_000_000).nullable().optional(),
+    quantity: z.number().int().min(0).max(1_000_000).default(0),
+    isActive: z.boolean().default(true),
+  })).min(1).max(300),
+});
 export const adminColourCreateSchema = z.object({
   name: z.string().trim().min(2).max(60),
+  code: codeSchema.optional(),
   hex: hexSchema,
   hexEnd: hexSchema.nullable().optional(),
   title: z.string().trim().min(2).max(160).nullable().optional(),
@@ -363,6 +393,7 @@ export const adminSizeAddSchema = sizeRow;
 export const adminVariantUpdateSchema = z
   .object({
     sku: skuSchema.nullable(),
+    priceOverride: z.number().int().min(0).max(100_000_000).nullable(),
     sizeNumber: z.number().int().min(1).max(200).nullable(),
     isActive: z.boolean(),
   })

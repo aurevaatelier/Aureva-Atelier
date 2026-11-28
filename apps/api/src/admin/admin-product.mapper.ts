@@ -29,11 +29,14 @@ export function groupColours(p: AdminProductRow): AdminColour[] {
       title: first.title,
       hex: first.colorHex,
       hexEnd: first.colorHexEnd,
+      code: first.colorCode,
       variants: [...vs]
         .sort((a, b) => SIZE_ORDER.indexOf(a.size ?? '') - SIZE_ORDER.indexOf(b.size ?? ''))
         .map((v) => ({
           id: v.id,
           sku: v.sku,
+          colorCode: v.colorCode,
+          priceOverride: v.priceOverride,
           size: v.size,
           sizeNumber: v.sizeNumber,
           isActive: v.isActive,
@@ -91,6 +94,7 @@ export function toAdminDetail(p: AdminProductRow): AdminProductDetail {
     id: p.id,
     slug: p.slug,
     name: p.name,
+    productCode: p.productCode,
     status: p.status,
     isFeatured: p.isFeatured,
     categoryId: p.categoryId,

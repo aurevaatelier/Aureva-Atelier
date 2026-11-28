@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -31,8 +32,15 @@ export class AdminCatalogController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('products')
-  async products(): Promise<{ items: AdminProduct[] }> {
+  async products(@Query('q') query?: string): Promise<{ items: AdminProduct[] }> {
+    const q = query?.trim();
     const rows = await this.prisma.product.findMany({
+      where: q ? { OR: [
+        { name: { contains: q, mode: 'insensitive' } },
+        { variants: { some: { sku: { contains: q, mode: 'insensitive' } } } },
+        { variants: { some: { color: { contains: q, mode: 'insensitive' } } } },
+        { variants: { some: { size: { contains: q, mode: 'insensitive' } } } },
+      ] } : undefined,
       orderBy: { createdAt: 'asc' },
       include: { variants: { include: { inventory: true } } },
     });
