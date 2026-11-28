@@ -11,10 +11,14 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
+  adminProductListQuerySchema,
   updateInventorySchema,
   updatePricingSchema,
-  type AdminProduct,
+  type AdminProductList,
+  type AdminProductListItem,
+  type AdminProductListQuery,
   type UpdateInventoryInput,
   type UpdatePricingInput,
 } from '@aureva/shared';
@@ -25,26 +29,108 @@ import type { AdminRequest } from './admin.guard';
 
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
+/** Stock across active variants: out (nothing available), low (any variant at/below its threshold). */
+function stockOf(
+  variants: {
+    isActive: boolean;
+    inventory: { quantity: number; reservedQuantity: number; lowStockThreshold: number } | null;
+  }[],
+): AdminProductListItem['stock'] {
+  let available = 0;
+  let low = false;
+  for (const v of variants) {
+    if (!v.isActive || !v.inventory) continue;
+    const n = Math.max(0, v.inventory.quantity - v.inventory.reservedQuantity);
+    available += n;
+    if (n > 0 && n <= v.inventory.lowStockThreshold) low = true;
+  }
+  return { status: available === 0 ? 'out' : low ? 'low' : 'in', available };
+}
+
 /** Catalogue management. Reading is open to any admin; writes need SUPER_ADMIN or MANAGER. */
 @UseGuards(AdminGuard)
 @Controller('admin')
 export class AdminCatalogController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * The admin product list: search, filters and tab counts, paginated on the server so a large
+   * catalogue is never sent whole. Every search word must match (partially, case-insensitively)
+   * one of: name, product code, SKU, category, collection, colour or size.
+   */
   @Get('products')
-  async products(@Query('q') query?: string): Promise<{ items: AdminProduct[] }> {
-    const q = query?.trim();
-    const rows = await this.prisma.product.findMany({
-      where: q ? { OR: [
-        { name: { contains: q, mode: 'insensitive' } },
-        { variants: { some: { sku: { contains: q, mode: 'insensitive' } } } },
-        { variants: { some: { color: { contains: q, mode: 'insensitive' } } } },
-        { variants: { some: { size: { contains: q, mode: 'insensitive' } } } },
-      ] } : undefined,
-      orderBy: { createdAt: 'asc' },
-      include: { variants: { include: { inventory: true } } },
-    });
+  async products(
+    @Query(new ZodValidationPipe(adminProductListQuerySchema)) query: AdminProductListQuery,
+  ): Promise<AdminProductList> {
+    const { page, pageSize } = query;
+    const words = (query.q ?? '').split(/\s+/).filter(Boolean).slice(0, 6);
+    const has = (w: string) => ({ contains: w, mode: 'insensitive' as const });
+    const variantFilter: Prisma.ProductVariantWhereInput = {
+      ...(query.color && { color: { equals: query.color, mode: 'insensitive' } }),
+      ...(query.size && { size: { equals: query.size, mode: 'insensitive' } }),
+    };
+    // Search and advanced filters (everything except the status/stock tabs).
+    const base: Prisma.ProductWhereInput = {
+      AND: [
+        ...words.map((w): Prisma.ProductWhereInput => ({
+          OR: [
+            { name: has(w) },
+            { productCode: has(w) },
+            { category: { name: has(w) } },
+            { collections: { some: { name: has(w) } } },
+            {
+              variants: {
+                some: {
+                  OR: [{ sku: has(w) }, { color: has(w) }, { size: has(w) }, { title: has(w) }],
+                },
+              },
+            },
+          ],
+        })),
+        ...(query.categoryId ? [{ categoryId: query.categoryId }] : []),
+        ...(query.collectionId ? [{ collections: { some: { id: query.collectionId } } }] : []),
+        ...(Object.keys(variantFilter).length ? [{ variants: { some: variantFilter } }] : []),
+      ],
+    };
+    // "In stock": an active variant with more on hand than is reserved.
+    const available: Prisma.ProductVariantWhereInput = {
+      isActive: true,
+      inventory: { quantity: { gt: this.prisma.inventory.fields.reservedQuantity } },
+    };
+    const inStock: Prisma.ProductWhereInput = { variants: { some: available } };
+    const outOfStock: Prisma.ProductWhereInput = { variants: { none: available } };
+    const where: Prisma.ProductWhereInput = {
+      AND: [
+        base,
+        ...(query.status ? [{ status: query.status }] : []),
+        ...(query.stock === 'in' ? [inStock] : query.stock === 'out' ? [outOfStock] : []),
+      ],
+    };
+
+    const [total, rows, all, published, drafts, out] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          variants: { include: { inventory: true } },
+          category: { select: { id: true, name: true } },
+          collections: { select: { id: true, name: true }, orderBy: { sortOrder: 'asc' } },
+          images: { where: { isPrimary: true }, take: 1, select: { url: true } },
+        },
+      }),
+      this.prisma.product.count({ where: base }),
+      this.prisma.product.count({ where: { AND: [base, { status: 'ACTIVE' }] } }),
+      this.prisma.product.count({ where: { AND: [base, { status: 'DRAFT' }] } }),
+      this.prisma.product.count({ where: { AND: [base, outOfStock] } }),
+    ]);
     return {
+      total,
+      page,
+      pageSize,
+      counts: { all, published, drafts, outOfStock: out },
       items: rows.map((p) => ({
         id: p.id,
         slug: p.slug,
@@ -52,6 +138,11 @@ export class AdminCatalogController {
         status: p.status,
         regularPrice: p.basePrice,
         salePrice: p.salePrice,
+        productCode: p.productCode,
+        imageUrl: p.images[0]?.url ?? null,
+        category: p.category,
+        collections: p.collections,
+        stock: stockOf(p.variants),
         variants: [...p.variants]
           .sort(
             (a, b) =>

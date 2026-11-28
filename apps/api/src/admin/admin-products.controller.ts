@@ -39,7 +39,13 @@ import { AdminGuard, AdminRoles } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 import { adminProductInclude, missingForPublish, toAdminDetail } from './admin-product.mapper';
 import { assertImageUpload, ImageStorageService } from './image-storage.service';
-import { autoSku, generateUniqueSku, normalizeSku, suggestColourCode, suggestProductCode } from './sku';
+import {
+  autoSku,
+  generateUniqueSku,
+  normalizeSku,
+  suggestColourCode,
+  suggestProductCode,
+} from './sku';
 
 /** The file as delivered by multer (typed locally to avoid an extra types package). */
 interface UploadedImage {
@@ -67,7 +73,7 @@ export class AdminProductsController {
 
   @Get('lookups')
   async lookups(): Promise<AdminLookups> {
-    const [categories, collections] = await Promise.all([
+    const [categories, collections, colors, sizes] = await Promise.all([
       this.prisma.category.findMany({
         where: { isActive: true },
         orderBy: { sortOrder: 'asc' },
@@ -77,8 +83,32 @@ export class AdminProductsController {
         orderBy: { sortOrder: 'asc' },
         select: { id: true, name: true, slug: true, isActive: true, isFeatured: true },
       }),
+      // Distinct colours and sizes in use (for the product list filters).
+      this.prisma.productVariant.findMany({
+        where: { color: { not: null } },
+        distinct: ['color'],
+        select: { color: true },
+        orderBy: { color: 'asc' },
+      }),
+      this.prisma.productVariant.findMany({
+        where: { size: { not: null } },
+        distinct: ['size'],
+        select: { size: true },
+      }),
     ]);
-    return { categories, collections, cloudinaryConfigured: this.storage.isConfigured() };
+    const order = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+    const rank = (s: string) => (order.includes(s) ? order.indexOf(s) : 100);
+    return {
+      categories,
+      collections,
+      cloudinaryConfigured: this.storage.isConfigured(),
+      variantOptions: {
+        colors: colors.map((c) => c.color!),
+        sizes: sizes
+          .map((s) => s.size!)
+          .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true })),
+      },
+    };
   }
 
   @Get('products/:id')
@@ -208,20 +238,41 @@ export class AdminProductsController {
   @AdminRoles(...WRITE)
   async bulkVariants(
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(adminBulkVariantsSchema)) body: z.infer<typeof adminBulkVariantsSchema>,
+    @Body(new ZodValidationPipe(adminBulkVariantsSchema))
+    body: z.infer<typeof adminBulkVariantsSchema>,
     @Req() req: AdminRequest,
   ): Promise<AdminProductDetail> {
     const product = await this.row(id);
     const requested = new Set<string>();
     for (const variant of body.variants) {
       const key = `${slugify(variant.color)}|${variant.size}`;
-      if (requested.has(key)) throw new BusinessError('DUPLICATE_VARIANT', `${variant.color} ${variant.size} was listed twice.`, undefined, 422);
+      if (requested.has(key))
+        throw new BusinessError(
+          'DUPLICATE_VARIANT',
+          `${variant.color} ${variant.size} was listed twice.`,
+          undefined,
+          422,
+        );
       requested.add(key);
-      if (product.variants.some((v) => slugify(v.color ?? '') === slugify(variant.color) && v.size === variant.size)) {
-        throw new BusinessError('VARIANT_EXISTS', `${variant.color} ${variant.size} already exists.`, undefined, 409);
+      if (
+        product.variants.some(
+          (v) => slugify(v.color ?? '') === slugify(variant.color) && v.size === variant.size,
+        )
+      ) {
+        throw new BusinessError(
+          'VARIANT_EXISTS',
+          `${variant.color} ${variant.size} already exists.`,
+          undefined,
+          409,
+        );
       }
       if (variant.skuMode === 'CUSTOM' && !variant.sku) {
-        throw new BusinessError('SKU_REQUIRED', `Enter a custom SKU for ${variant.color} ${variant.size}.`, undefined, 422);
+        throw new BusinessError(
+          'SKU_REQUIRED',
+          `Enter a custom SKU for ${variant.color} ${variant.size}.`,
+          undefined,
+          422,
+        );
       }
     }
     if (new Set(body.colours.map((c) => slugify(c.name))).size !== body.colours.length) {
@@ -230,68 +281,105 @@ export class AdminProductsController {
     const colourCodes = new Map(body.colours.map((c) => [slugify(c.name), c.code]));
     for (const v of body.variants) {
       if (colourCodes.get(slugify(v.color)) !== v.colorCode) {
-        throw new BusinessError('COLOUR_CODE_MISMATCH', `The colour code for ${v.color} does not match the selected colour.`, undefined, 422);
+        throw new BusinessError(
+          'COLOUR_CODE_MISMATCH',
+          `The colour code for ${v.color} does not match the selected colour.`,
+          undefined,
+          422,
+        );
       }
     }
-    const customSkus = body.variants.filter((v) => v.skuMode === 'CUSTOM').map((v) => normalizeSku(v.sku!));
+    const customSkus = body.variants
+      .filter((v) => v.skuMode === 'CUSTOM')
+      .map((v) => normalizeSku(v.sku!));
     if (new Set(customSkus).size !== customSkus.length) {
       throw new BusinessError('SKU_TAKEN', 'Each custom SKU must be unique.', undefined, 409);
     }
 
-    await this.guardSku(() => this.prisma.$transaction(async (tx) => {
-      const current = await tx.product.findUniqueOrThrow({ where: { id }, select: { productCode: true } });
-      if (current.productCode && current.productCode !== body.productCode) {
-        throw new BusinessError('PRODUCT_CODE_LOCKED', 'The product code is already set and cannot be changed after variants exist.', undefined, 409);
-      }
-      const existingSkus = await tx.productVariant.findMany({ where: { sku: { not: null } }, select: { sku: true } });
-      const used = new Set(existingSkus.flatMap((x) => x.sku ? [x.sku] : []));
-      for (const sku of customSkus) {
-        if (used.has(sku)) throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-        used.add(sku);
-      }
-      await tx.product.update({ where: { id }, data: { productCode: body.productCode } });
-      const rows = body.variants.map((variant) => ({
-        productId: id,
-        color: variant.color,
-        colorCode: variant.colorCode,
-        colorHex: variant.hex,
-        size: variant.size,
-        sku: variant.skuMode === 'CUSTOM'
-          ? normalizeSku(variant.sku!)
-          : generateUniqueSku(autoSku(body.productCode, variant.colorCode, variant.size), used),
-        priceOverride: variant.pricePaise ?? null,
-        isActive: variant.isActive,
-      }));
-      await tx.productVariant.createMany({ data: rows });
-      const created = await tx.productVariant.findMany({
-        where: {
-          productId: id,
-          color: { in: [...new Set(rows.map((v) => v.color))] },
-          size: { in: [...new Set(rows.map((v) => v.size))] },
+    await this.guardSku(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const current = await tx.product.findUniqueOrThrow({
+            where: { id },
+            select: { productCode: true },
+          });
+          if (current.productCode && current.productCode !== body.productCode) {
+            throw new BusinessError(
+              'PRODUCT_CODE_LOCKED',
+              'The product code is already set and cannot be changed after variants exist.',
+              undefined,
+              409,
+            );
+          }
+          const existingSkus = await tx.productVariant.findMany({
+            where: { sku: { not: null } },
+            select: { sku: true },
+          });
+          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
+          for (const sku of customSkus) {
+            if (used.has(sku))
+              throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
+            used.add(sku);
+          }
+          await tx.product.update({ where: { id }, data: { productCode: body.productCode } });
+          const rows = body.variants.map((variant) => ({
+            productId: id,
+            color: variant.color,
+            colorCode: variant.colorCode,
+            colorHex: variant.hex,
+            size: variant.size,
+            sku:
+              variant.skuMode === 'CUSTOM'
+                ? normalizeSku(variant.sku!)
+                : generateUniqueSku(
+                    autoSku(body.productCode, variant.colorCode, variant.size),
+                    used,
+                  ),
+            priceOverride: variant.pricePaise ?? null,
+            isActive: variant.isActive,
+          }));
+          await tx.productVariant.createMany({ data: rows });
+          const created = await tx.productVariant.findMany({
+            where: {
+              productId: id,
+              color: { in: [...new Set(rows.map((v) => v.color))] },
+              size: { in: [...new Set(rows.map((v) => v.size))] },
+            },
+            select: { id: true, color: true, size: true },
+          });
+          const createdByKey = new Map(
+            created.map((variant) => [`${slugify(variant.color ?? '')}|${variant.size}`, variant]),
+          );
+          const inventories = body.variants.map((variant) => {
+            const createdVariant = createdByKey.get(`${slugify(variant.color)}|${variant.size}`);
+            if (!createdVariant)
+              throw new Error(
+                `Created variant ${variant.color} ${variant.size} could not be reloaded.`,
+              );
+            return { variantId: createdVariant.id, quantity: variant.quantity };
+          });
+          await tx.inventory.createMany({ data: inventories });
+          const initialStock = inventories.filter((inventory) => inventory.quantity > 0);
+          if (initialStock.length)
+            await tx.inventoryTransaction.createMany({
+              data: initialStock.map((inventory) => ({
+                variantId: inventory.variantId,
+                type: 'ADJUSTMENT' as const,
+                delta: inventory.quantity,
+                balance: inventory.quantity,
+                note: 'Initial stock',
+                actorType: 'ADMIN',
+                actorId: req.admin.id,
+              })),
+            });
         },
-        select: { id: true, color: true, size: true },
-      });
-      const createdByKey = new Map(created.map((variant) => [`${slugify(variant.color ?? '')}|${variant.size}`, variant]));
-      const inventories = body.variants.map((variant) => {
-        const createdVariant = createdByKey.get(`${slugify(variant.color)}|${variant.size}`);
-        if (!createdVariant) throw new Error(`Created variant ${variant.color} ${variant.size} could not be reloaded.`);
-        return { variantId: createdVariant.id, quantity: variant.quantity };
-      });
-      await tx.inventory.createMany({ data: inventories });
-      const initialStock = inventories.filter((inventory) => inventory.quantity > 0);
-      if (initialStock.length) await tx.inventoryTransaction.createMany({
-        data: initialStock.map((inventory) => ({
-          variantId: inventory.variantId,
-          type: 'ADJUSTMENT' as const,
-          delta: inventory.quantity,
-          balance: inventory.quantity,
-          note: 'Initial stock',
-          actorType: 'ADMIN',
-          actorId: req.admin.id,
-        })),
-      });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
-    await this.audit(req, 'variants.bulk.create', id, { productCode: body.productCode, count: body.variants.length });
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
+    );
+    await this.audit(req, 'variants.bulk.create', id, {
+      productCode: body.productCode,
+      count: body.variants.length,
+    });
     return this.load(id);
   }
 
@@ -317,28 +405,41 @@ export class AdminProductsController {
       throw new BusinessError('DUPLICATE_SIZE', 'A size was listed twice.', undefined, 422);
 
     const productCode = row.productCode ?? suggestProductCode(row.name);
-    await this.guardSku(() => this.prisma.$transaction(async (tx) => {
-      const existingSkus = await tx.productVariant.findMany({ where: { sku: { not: null } }, select: { sku: true } });
-      const used = new Set(existingSkus.flatMap((x) => x.sku ? [x.sku] : []));
-      await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
-      for (const s of body.sizes) {
-        const colorCode = body.code ?? suggestColourCode(body.name);
-        const sku = s.sku ? normalizeSku(s.sku) : generateUniqueSku(autoSku(productCode, colorCode, s.size), used);
-        if (s.sku && used.has(sku)) throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-        used.add(sku);
-        await tx.productVariant.create({ data: {
-          productId: id,
-          color: body.name,
-          colorCode,
-          colorHex: body.hex,
-          colorHexEnd: body.hexEnd ?? null,
-          title: body.title ?? null,
-          size: s.size,
-          sizeNumber: s.sizeNumber ?? null,
-          sku,
-        } });
-      }
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+    await this.guardSku(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const existingSkus = await tx.productVariant.findMany({
+            where: { sku: { not: null } },
+            select: { sku: true },
+          });
+          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
+          await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
+          for (const s of body.sizes) {
+            const colorCode = body.code ?? suggestColourCode(body.name);
+            const sku = s.sku
+              ? normalizeSku(s.sku)
+              : generateUniqueSku(autoSku(productCode, colorCode, s.size), used);
+            if (s.sku && used.has(sku))
+              throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
+            used.add(sku);
+            await tx.productVariant.create({
+              data: {
+                productId: id,
+                color: body.name,
+                colorCode,
+                colorHex: body.hex,
+                colorHexEnd: body.hexEnd ?? null,
+                title: body.title ?? null,
+                size: s.size,
+                sizeNumber: s.sizeNumber ?? null,
+                sku,
+              },
+            });
+          }
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
+    );
     await this.audit(req, 'colour.add', id, body);
     return this.load(id);
   }
@@ -433,24 +534,35 @@ export class AdminProductsController {
     const productCode = row.productCode ?? suggestProductCode(row.name);
     const colorCode = first.colorCode ?? suggestColourCode(first.color ?? '');
     await this.guardSku(() =>
-      this.prisma.$transaction(async (tx) => {
-        const existingSkus = await tx.productVariant.findMany({ where: { sku: { not: null } }, select: { sku: true } });
-        const used = new Set(existingSkus.flatMap((x) => x.sku ? [x.sku] : []));
-        const sku = body.sku ? normalizeSku(body.sku) : generateUniqueSku(autoSku(productCode, colorCode, body.size), used);
-        if (body.sku && used.has(sku)) throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-        await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
-        return tx.productVariant.create({ data: {
-          productId: id,
-          color: first.color,
-          colorCode,
-          colorHex: first.colorHex,
-          colorHexEnd: first.colorHexEnd,
-          title: first.title,
-          size: body.size,
-          sizeNumber: body.sizeNumber ?? null,
-          sku,
-        } });
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }),
+      this.prisma.$transaction(
+        async (tx) => {
+          const existingSkus = await tx.productVariant.findMany({
+            where: { sku: { not: null } },
+            select: { sku: true },
+          });
+          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
+          const sku = body.sku
+            ? normalizeSku(body.sku)
+            : generateUniqueSku(autoSku(productCode, colorCode, body.size), used);
+          if (body.sku && used.has(sku))
+            throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
+          await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
+          return tx.productVariant.create({
+            data: {
+              productId: id,
+              color: first.color,
+              colorCode,
+              colorHex: first.colorHex,
+              colorHexEnd: first.colorHexEnd,
+              title: first.title,
+              size: body.size,
+              sizeNumber: body.sizeNumber ?? null,
+              sku,
+            },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
     );
     await this.audit(req, 'size.add', id, { colour, ...body });
     return this.load(id);
@@ -697,7 +809,12 @@ export class AdminProductsController {
         );
       }
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') {
-        throw new BusinessError('SKU_CONCURRENT_WRITE', 'Another variant update happened at the same time. Retry this change.', undefined, 409);
+        throw new BusinessError(
+          'SKU_CONCURRENT_WRITE',
+          'Another variant update happened at the same time. Retry this change.',
+          undefined,
+          409,
+        );
       }
       throw err;
     }

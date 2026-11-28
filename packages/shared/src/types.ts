@@ -326,6 +326,25 @@ export interface AdminProduct {
   variants: AdminVariantRow[];
 }
 
+/** A row of the admin product list (the original fields plus what the list displays). */
+export interface AdminProductListItem extends AdminProduct {
+  productCode: string | null;
+  imageUrl: string | null;
+  category: { id: string; name: string } | null;
+  collections: { id: string; name: string }[];
+  /** active variants only: "out" when none has stock available (on hand minus reserved) */
+  stock: { status: 'in' | 'low' | 'out'; available: number };
+}
+
+export interface AdminProductList {
+  items: AdminProductListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** for the filter tabs: matches for the current search and advanced filters, per tab */
+  counts: { all: number; published: number; drafts: number; outOfStock: number };
+}
+
 // ───────── Admin product management ─────────
 
 export interface AdminImage {
@@ -394,6 +413,8 @@ export interface AdminLookups {
   categories: { id: string; name: string }[];
   collections: { id: string; name: string; slug: string; isActive: boolean; isFeatured: boolean }[];
   cloudinaryConfigured: boolean;
+  /** distinct colours and sizes in use, for the product list filters */
+  variantOptions?: { colors: string[]; sizes: string[] };
 }
 
 export interface DeliveryCheck {

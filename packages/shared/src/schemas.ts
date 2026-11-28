@@ -355,23 +355,33 @@ const sizeRow = z.object({
 });
 export const adminBulkVariantsSchema = z.object({
   productCode: codeSchema,
-  colours: z.array(z.object({
-    name: z.string().trim().min(2).max(60),
-    code: codeSchema,
-    hex: hexSchema,
-  })).min(1).max(30),
+  colours: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(60),
+        code: codeSchema,
+        hex: hexSchema,
+      }),
+    )
+    .min(1)
+    .max(30),
   sizes: z.array(z.enum(SIZE_CODES)).min(1).max(SIZE_CODES.length),
-  variants: z.array(z.object({
-    color: z.string().trim().min(2).max(60),
-    colorCode: codeSchema,
-    hex: hexSchema,
-    size: z.enum(SIZE_CODES),
-    skuMode: z.enum(['AUTO', 'CUSTOM']).default('AUTO'),
-    sku: skuSchema.optional(),
-    pricePaise: z.number().int().min(0).max(100_000_000).nullable().optional(),
-    quantity: z.number().int().min(0).max(1_000_000).default(0),
-    isActive: z.boolean().default(true),
-  })).min(1).max(300),
+  variants: z
+    .array(
+      z.object({
+        color: z.string().trim().min(2).max(60),
+        colorCode: codeSchema,
+        hex: hexSchema,
+        size: z.enum(SIZE_CODES),
+        skuMode: z.enum(['AUTO', 'CUSTOM']).default('AUTO'),
+        sku: skuSchema.optional(),
+        pricePaise: z.number().int().min(0).max(100_000_000).nullable().optional(),
+        quantity: z.number().int().min(0).max(1_000_000).default(0),
+        isActive: z.boolean().default(true),
+      }),
+    )
+    .min(1)
+    .max(300),
 });
 export const adminColourCreateSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -408,6 +418,24 @@ export const adminImageUpdateSchema = z
 export const adminCollectionUpdateSchema = z
   .object({ isActive: z.boolean(), isFeatured: z.boolean() })
   .partial();
+/**
+ * Admin product list: search plus filters, paginated on the server. Search is split into words;
+ * every word must match (partially, case-insensitively) the name, product code, SKU, category,
+ * collection, colour or size.
+ */
+export const adminProductListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']).optional(),
+  stock: z.enum(['in', 'out']).optional(),
+  categoryId: z.string().trim().min(1).max(40).optional(),
+  collectionId: z.string().trim().min(1).max(40).optional(),
+  color: z.string().trim().min(1).max(60).optional(),
+  size: z.string().trim().min(1).max(20).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type AdminProductListQuery = z.infer<typeof adminProductListQuerySchema>;
+
 export const deliveryCheckQuerySchema = z.object({ pincode: pincodeSchema });
 
 // ───────── Orders, cancellations, returns ─────────

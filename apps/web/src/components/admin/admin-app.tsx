@@ -147,7 +147,7 @@ function Dashboard({ token, who, onLogout }: { token: string; who: string; onLog
       <div
         role="tablist"
         aria-label="Admin sections"
-        className="border-cocoa-100 mt-8 flex gap-8 border-b"
+        className="border-cocoa-100 mt-8 flex gap-8 overflow-x-auto border-b [scrollbar-width:none]"
       >
         {(
           [
@@ -161,7 +161,7 @@ function Dashboard({ token, who, onLogout }: { token: string; who: string; onLog
             aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={cn(
-              'tracking-luxe -mb-px border-b-2 pb-3 text-[11px] font-medium uppercase transition-colors',
+              'tracking-luxe -mb-px shrink-0 whitespace-nowrap border-b-2 pb-3 text-[11px] font-medium uppercase transition-colors',
               tab === id
                 ? 'border-champagne-400 text-cocoa-700'
                 : 'text-cocoa-300 hover:text-cocoa-600 border-transparent',
@@ -172,19 +172,19 @@ function Dashboard({ token, who, onLogout }: { token: string; who: string; onLog
         ))}
         <Link
           href="/admin/reviews"
-          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
+          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px shrink-0 whitespace-nowrap border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
         >
           Reviews →
         </Link>
         <Link
           href="/admin/homepage"
-          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
+          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px shrink-0 whitespace-nowrap border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
         >
           Homepage Management →
         </Link>
         <Link
           href="/admin/orders"
-          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
+          className="tracking-luxe text-cocoa-300 hover:text-cocoa-600 -mb-px shrink-0 whitespace-nowrap border-b-2 border-transparent pb-3 text-[11px] font-medium uppercase transition-colors"
         >
           Orders →
         </Link>
