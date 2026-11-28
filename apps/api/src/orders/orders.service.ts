@@ -22,6 +22,7 @@ import type { Env } from '../config/env';
 import { NotificationService } from '../notifications/notification.service';
 import type { EmailPayload, TemplateName } from '../notifications/templates';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReviewsService } from '../reviews/reviews.service';
 import { InventoryService } from './inventory.service';
 import type { Actor } from './inventory.service';
 import { orderDetailInclude, toOrderDetail, toOrderSummary, type OrderFull } from './order.mapper';
@@ -79,6 +80,7 @@ export class OrdersService {
     private readonly inventory: InventoryService,
     private readonly mail: NotificationService,
     private readonly config: ConfigService<Env, true>,
+    private readonly reviews: ReviewsService,
   ) {}
 
   private get windowDays(): number {
@@ -268,6 +270,9 @@ export class OrdersService {
         reason: opts.reason ?? null,
       },
     });
+
+    // Invite the customer to review what they received (once per order, if they want the e-mails).
+    if (to === 'DELIVERED') await this.reviews.queueInvitation(tx, orderId);
 
     const template = STATUS_MAIL[to];
     if (template) {

@@ -20,6 +20,7 @@ import {
 import { Gallery } from './gallery';
 import { PincodeChecker } from './pincode-checker';
 import { Price } from './price';
+import { RatingInline } from '@/components/reviews/stars';
 import { SizeChart } from './size-chart';
 
 const MAX_PER_ORDER = 10;
@@ -132,6 +133,18 @@ export function ProductView({
       <div className="lg:sticky lg:top-40">
         <p className="eyebrow">Aureva Atelier</p>
         <h1 className="mt-2 text-4xl tracking-[0.08em] sm:text-5xl">{product.name}</h1>
+        {/* Real published ratings only; jumps to the reviews below. */}
+        <a
+          href="#reviews"
+          className="text-cocoa-400 hover:text-cocoa-700 mt-3 inline-flex min-h-8 items-center text-xs transition-colors"
+          data-testid="product-rating-link"
+        >
+          {product.rating ? (
+            <RatingInline rating={product.rating} size={14} />
+          ) : (
+            <span className="underline-offset-4 hover:underline">No reviews yet</span>
+          )}
+        </a>
         {product.collections[0] && (
           <p className="mt-3">
             <Link

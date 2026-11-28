@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { cancelOrderSchema, returnRequestSchema } from '@aureva/shared';
-import type { OrderDetailView } from '@aureva/shared';
+import type { AccountReviews, OrderDetailView } from '@aureva/shared';
+import { ReviewForm, type ReviewTarget } from '@/components/reviews/review-form';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -153,7 +154,21 @@ function Detail({ orderId }: { orderId: string }) {
                         {formatPrice(i.unitPrice)} × {i.quantity}
                       </p>
                     </div>
-                    <p className="text-cocoa-600 text-sm">{formatPrice(i.lineTotal)}</p>
+                    <div className="flex flex-col items-end justify-between gap-2">
+                      <p className="text-cocoa-600 text-sm">{formatPrice(i.lineTotal)}</p>
+                      {order.deliveredAt && order.status !== 'CANCELLED' && i.productId && (
+                        <ItemReviewAction
+                          productId={i.productId}
+                          target={{
+                            productId: i.productId,
+                            productName: i.title,
+                            imageUrl: i.imageUrl,
+                            color: i.colorName,
+                            size: i.size,
+                          }}
+                        />
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -423,5 +438,50 @@ function ReasonDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// One request per page for every delivered line (eligibility is re-checked by the API on submit).
+let accountReviews: Promise<AccountReviews> | null = null;
+
+/** "Write a review" for a delivered item, or "Reviewed" once done. */
+function ItemReviewAction({ productId, target }: { productId: string; target: ReviewTarget }) {
+  const [state, setState] = useState<'loading' | 'write' | 'done' | 'none'>('loading');
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    accountReviews ??= clientFetch<AccountReviews>('/account/reviews');
+    accountReviews
+      .then((a) => {
+        const e = a.eligible.find((x) => x.productId === productId);
+        setState(!e ? 'none' : e.reviewId ? 'done' : 'write');
+      })
+      .catch(() => setState('none'))
+      .finally(() => {
+        // fresh data next time the page is opened
+        setTimeout(() => (accountReviews = null), 0);
+      });
+  }, [productId]);
+  if (state === 'done')
+    return (
+      <Link
+        href="/account/reviews"
+        className="text-cocoa-400 hover:text-cocoa-700 text-xs underline underline-offset-2"
+      >
+        Reviewed
+      </Link>
+    );
+  if (state !== 'write') return null;
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        Write a review
+      </Button>
+      <ReviewForm
+        open={open}
+        onClose={() => setOpen(false)}
+        target={target}
+        onSaved={() => setState('done')}
+      />
+    </>
   );
 }

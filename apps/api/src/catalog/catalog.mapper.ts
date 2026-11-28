@@ -6,6 +6,7 @@ import type {
   SizeOption,
   StockStatus,
 } from '@aureva/shared';
+import { roundRating } from '@aureva/shared';
 
 export const productInclude = {
   category: { select: { name: true, slug: true } },
@@ -138,6 +139,11 @@ export function toProductSummary(p: ProductWithRelations): ProductSummary {
     isNew: Date.now() - p.createdAt.getTime() < NEW_WINDOW_MS,
     category: p.category,
     colors: toColors(p),
+    // Maintained from published reviews only; no reviews means no rating (never a placeholder).
+    rating:
+      p.ratingCount > 0
+        ? { average: roundRating(p.ratingSum, p.ratingCount)!, count: p.ratingCount }
+        : null,
   };
 }
 

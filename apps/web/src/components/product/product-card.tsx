@@ -22,6 +22,7 @@ const AVAILABILITY_DOT = {
   UNCONFIRMED: 'bg-cocoa-200',
 } as const;
 import { Price } from './price';
+import { RatingInline } from '@/components/reviews/stars';
 import { QuickView } from './quick-view';
 
 interface ProductCardProps {
@@ -121,6 +122,10 @@ export function ProductCard({ product, colorSlug, priority = false }: ProductCar
           salePrice={product.salePrice}
           className="mt-1.5"
         />
+        {/* Fixed-height line so every card in a row stays the same size; empty without reviews. */}
+        <div className="mt-1 flex h-4 items-center justify-center" data-testid="card-rating">
+          {product.rating && <RatingInline rating={product.rating} size={11} />}
+        </div>
 
         {/* Colourway cards: every colour the design comes in, each linking to its own page. */}
         {fixedIdx >= 0 && product.colors.length > 1 && (

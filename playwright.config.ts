@@ -26,6 +26,7 @@ export const E2E_DB = e2eDatabaseUrl();
 process.env.E2E_DATABASE_URL = E2E_DB;
 
 export const E2E_MEDIA_FOLDER = 'aureva-atelier/e2e-homepage';
+export const E2E_REVIEW_FOLDER = 'aureva/e2e-reviews';
 const API = 'http://localhost:4100';
 const WEB = 'http://localhost:3100';
 
@@ -71,6 +72,7 @@ export default defineConfig({
         APP_URL: WEB,
         // Homepage media uploaded by tests goes to its own folder, removed by global-teardown.
         HOMEPAGE_MEDIA_FOLDER: E2E_MEDIA_FOLDER,
+        REVIEW_MEDIA_FOLDER: E2E_REVIEW_FOLDER,
       },
     },
     {

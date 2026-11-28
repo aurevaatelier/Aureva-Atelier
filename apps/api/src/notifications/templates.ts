@@ -10,7 +10,12 @@ export type TemplateName =
   | 'return_requested'
   | 'refund_initiated'
   | 'refund_completed'
-  | 'password_reset';
+  | 'password_reset'
+  | 'review_invitation'
+  | 'review_submitted'
+  | 'review_published'
+  | 'review_rejected'
+  | 'review_response';
 
 export interface EmailItem {
   name: string;
@@ -31,6 +36,13 @@ export interface EmailPayload {
   reason?: string | null;
   refundAmount?: number;
   orderUrl: string;
+  /** product(s) a review e-mail is about */
+  productNames?: string[];
+  /** button override (review e-mails link to the account, not the order) */
+  ctaUrl?: string;
+  ctaLabel?: string;
+  /** an admin's public reply to a review */
+  response?: string | null;
 }
 
 export interface Rendered {
@@ -47,6 +59,13 @@ const ESCAPES: Record<string, string> = {
   "'": '&#39;',
 };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
+
+const listOf = (names?: string[]) =>
+  !names?.length
+    ? 'your purchase'
+    : names.length === 1
+      ? names[0]!
+      : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 export const inr = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -117,6 +136,36 @@ const COPY: Record<TemplateName, Copy> = {
     lead: (p) =>
       `We have started a refund${p.refundAmount !== undefined ? ` of ${inr(p.refundAmount)}` : ''}. We will email you again once it is confirmed.`,
   },
+  review_invitation: {
+    subject: () => 'How are you finding your Aureva Atelier piece?',
+    heading: 'Share your thoughts',
+    lead: (p) =>
+      `We hope you are enjoying ${listOf(p.productNames)}. If you have a moment, a short review helps other customers choose well - you can add photographs too. You can turn these emails off from My Reviews.`,
+  },
+  review_submitted: {
+    subject: () => 'We received your review',
+    heading: 'Thank you for your review',
+    lead: (p) =>
+      `Your review of ${listOf(p.productNames)} has been received. Reviews are checked before they appear on the site; we will let you know once it is published.`,
+  },
+  review_published: {
+    subject: () => 'Your review is live',
+    heading: 'Your review is published',
+    lead: (p) =>
+      `Your review of ${listOf(p.productNames)} is now visible on our site. Thank you for sharing it.`,
+  },
+  review_rejected: {
+    subject: () => 'About your review',
+    heading: 'We could not publish your review',
+    lead: (p) =>
+      `We were unable to publish your review of ${listOf(p.productNames)}.${p.reason ? ` Reason: ${p.reason}` : ''} You are welcome to edit and resubmit it from My Reviews.`,
+  },
+  review_response: {
+    subject: () => 'Aureva Atelier replied to your review',
+    heading: 'We replied to your review',
+    lead: (p) =>
+      `Thank you for reviewing ${listOf(p.productNames)}. Our reply: "${p.response ?? ''}"`,
+  },
   refund_completed: {
     subject: (p) => `Refund completed for order ${p.orderNumber}`,
     heading: 'Your refund is complete',
@@ -144,7 +193,10 @@ export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
     ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dccd;margin-top:20px">${rows}${totalRow}</table>`
     : '';
   const greeting = p.customerName ? `Dear ${esc(p.customerName)},` : 'Hello,';
-  const link = p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl;
+  const link =
+    p.ctaUrl ?? (p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl);
+  const cta =
+    p.ctaLabel ?? (template === 'password_reset' ? 'Reset your password' : 'View your order');
   const html = `<!doctype html><html><body style="margin:0;background:#f6eee3;font-family:Georgia,'Times New Roman',serif">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fbf8f3;border:1px solid #e6dccd">
@@ -155,7 +207,7 @@ export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
 <p style="font-size:14px;line-height:1.7;margin:0">${esc(c.lead(p))}</p>
 ${p.orderNumber ? `<p style="font-size:12px;color:#8a7a6c;margin:18px 0 0;letter-spacing:.08em">ORDER ${esc(p.orderNumber)}</p>` : ''}
 ${items}
-<p style="margin:28px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#3b2f2a;color:#fbf8f3;text-decoration:none;padding:12px 26px;font-size:12px;letter-spacing:.18em;text-transform:uppercase">${template === 'password_reset' ? 'Reset your password' : 'View your order'}</a></p>
+<p style="margin:28px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#3b2f2a;color:#fbf8f3;text-decoration:none;padding:12px 26px;font-size:12px;letter-spacing:.18em;text-transform:uppercase">${esc(cta)}</a></p>
 </td></tr>
 <tr><td align="center" style="padding:18px;border-top:1px solid #e6dccd;font-size:11px;color:#8a7a6c">Handcrafted Chikankari · Aureva Atelier</td></tr>
 </table></td></tr></table></body></html>`;
@@ -170,7 +222,7 @@ ${items}
       : []),
     ...(c.showItems && p.grandTotal !== undefined ? [`Total: ${inr(p.grandTotal)}`] : []),
     '',
-    `${template === 'password_reset' ? 'Reset your password' : 'View your order'}: ${link}`,
+    `${cta}: ${link}`,
     '',
     'Aureva Atelier',
   ].join('\n');

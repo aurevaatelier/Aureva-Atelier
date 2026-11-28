@@ -13,6 +13,8 @@ import type {
   ProductSummary,
   Suggestion,
   PublicHomepage,
+  RatingSummary,
+  ReviewPage,
   TestimonialSummary,
 } from '@aureva/shared';
 
@@ -120,3 +122,10 @@ export async function getSuggestions(q: string, signal?: AbortSignal): Promise<S
  */
 export const getHomepage = () =>
   apiFetch<PublicHomepage>('/homepage', { revalidate: CATALOG_TTL, tags: ['homepage'] });
+
+/** Published reviews only. Never cached: moderation must show up immediately. */
+export const getReviewSummary = (productId: string) =>
+  apiFetch<RatingSummary>(`/products/${encodeURIComponent(productId)}/reviews/summary`);
+
+export const getReviews = (productId: string, query = 'sort=recent&page=1&pageSize=6') =>
+  apiFetch<ReviewPage>(`/products/${encodeURIComponent(productId)}/reviews?${query}`);

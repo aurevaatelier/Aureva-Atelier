@@ -13,6 +13,7 @@ import type {
   Suggestion,
   TestimonialSummary,
 } from '@aureva/shared';
+import { reviewerDisplayName } from '@aureva/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { catalogInclude, runCatalog, runSuggest } from './catalog-search';
 import { productInclude, slugify, toProductDetail, toProductSummary } from './catalog.mapper';
@@ -192,14 +193,15 @@ export class CatalogService {
 
   async listTestimonials(limit: number): Promise<ListResponse<TestimonialSummary>> {
     const rows = await this.prisma.review.findMany({
-      where: { status: 'APPROVED', rating: { gte: 4 }, body: { not: null } },
+      where: { status: 'PUBLISHED', rating: { gte: 4 }, body: { not: null } },
       orderBy: { createdAt: 'desc' },
       take: limit,
       include: { user: { select: { name: true } } },
     });
     const items = rows.map((r) => ({
       id: r.id,
-      name: r.user.name,
+      // First name and initial only: testimonials never show a customer's full name.
+      name: reviewerDisplayName(r.user.name),
       rating: r.rating,
       title: r.title,
       body: r.body ?? '',

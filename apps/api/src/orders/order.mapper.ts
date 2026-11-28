@@ -8,7 +8,7 @@ import {
 } from '@aureva/shared';
 
 export const orderDetailInclude = {
-  items: { orderBy: { createdAt: 'asc' } },
+  items: { orderBy: { createdAt: 'asc' }, include: { variant: { select: { productId: true } } } },
   payments: { orderBy: { createdAt: 'desc' } },
   shippingAddress: true,
   shipments: { orderBy: { createdAt: 'desc' } },
@@ -66,6 +66,7 @@ export function toOrderDetail(o: OrderFull, windowDays: number, now = new Date()
       colorName: i.color,
       size: i.size,
       sku: i.sku,
+      productId: i.variant?.productId ?? null,
       imageUrl: i.imageUrl,
       quantity: i.quantity,
       unitPrice: i.unitPrice,

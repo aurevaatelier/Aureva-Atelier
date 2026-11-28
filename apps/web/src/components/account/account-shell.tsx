@@ -12,6 +12,7 @@ const NAV = [
   { href: '/account', label: 'My Profile', exact: true },
   { href: '/account/orders', label: 'My Orders' },
   { href: '/account/addresses', label: 'My Addresses' },
+  { href: '/account/reviews', label: 'My Reviews' },
   { href: '/wishlist', label: 'Wishlist' },
   { href: '/account/settings', label: 'Account Settings' },
 ] as const;

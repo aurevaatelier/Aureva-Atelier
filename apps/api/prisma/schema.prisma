@@ -127,8 +127,28 @@ enum DiscountType {
 
 enum ReviewStatus {
   PENDING
-  APPROVED
+  PUBLISHED
   REJECTED
+  HIDDEN
+}
+
+enum ReviewPhotoStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum ReviewReportReason {
+  SPAM
+  OFFENSIVE
+  UNRELATED_PHOTO
+  PERSONAL_INFORMATION
+  OTHER
+}
+
+enum ReviewReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
 }
 
 // ───────────── Identity ─────────────
@@ -151,6 +171,12 @@ model User {
   wishlist       Wishlist[]
   refreshTokens  RefreshToken[]
   passwordResets PasswordResetToken[]
+  reviewPhotos   ReviewPhoto[]
+  helpfulVotes   ReviewHelpfulVote[]
+  reviewReports  ReviewReport[]
+
+  /// e-mails about reviews (invitations after delivery, moderation outcomes)
+  reviewEmails Boolean @default(true)
 
   @@map("users")
 }
@@ -265,6 +291,9 @@ model Product {
   careInstructions String?
   tags             String[]
   isFeatured       Boolean       @default(false)
+  /// Published reviews only, recomputed (never incremented) whenever one changes.
+  ratingCount      Int           @default(0)
+  ratingSum        Int           @default(0)
   seoTitle         String?
   seoDescription   String?
   createdAt        DateTime      @default(now())
@@ -496,6 +525,7 @@ model OrderItem {
 
   order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  reviews Review[]
 
   @@index([orderId])
   @@map("order_items")
@@ -544,24 +574,128 @@ model Shipment {
 
 // ───────────── Engagement ─────────────
 
+/// A customer review. Only customers who received the product can write one (verified on the
+/// server from their own delivered order), so isVerifiedPurchase is always set by the API.
+/// Nothing is public until an admin publishes it.
 model Review {
   id                 String       @id @default(cuid())
   productId          String
   userId             String
+  /// the delivered order line that proves the purchase (kept if the item is later returned)
+  orderItemId        String?
   rating             Int // 1-5, enforced by CHECK constraint in migration
-  title              String?
+  title              String?      @db.VarChar(100)
   body               String?
   status             ReviewStatus @default(PENDING)
   isVerifiedPurchase Boolean      @default(false)
+  /// snapshot of what was bought
+  purchasedColor     String?
+  purchasedSize      String?
+  rejectionReason    String?
+  adminResponse      String?
+  adminRespondedAt   DateTime?
+  helpfulCount       Int          @default(0)
+  /// last time the customer submitted (or re-submitted after an edit)
+  submittedAt        DateTime     @default(now())
+  publishedAt        DateTime?
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderItem OrderItem?            @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  photos    ReviewPhoto[]
+  votes     ReviewHelpfulVote[]
+  reports   ReviewReport[]
+  logs      ReviewModerationLog[]
 
   @@unique([productId, userId])
-  @@index([productId, status])
+  @@index([productId, status, publishedAt])
+  @@index([productId, status, rating])
+  @@index([status, submittedAt])
+  @@index([userId])
   @@map("reviews")
+}
+
+/// A customer photograph, stored PRIVATELY on Cloudinary (never a public original). reviewId is
+/// null while the photo is uploaded but not yet attached; unattached or orphaned photos are removed
+/// by the maintenance sweep (Cloudinary first, then the row).
+model ReviewPhoto {
+  id         String            @id @default(cuid())
+  reviewId   String?
+  ownerId    String?
+  publicId   String            @unique
+  width      Int
+  height     Int
+  bytes      Int
+  format     String
+  sortOrder  Int               @default(0)
+  status     ReviewPhotoStatus @default(VISIBLE)
+  /// set when the photo should be destroyed (removed by the customer, or its review deleted)
+  orphanedAt DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  review Review? @relation(fields: [reviewId], references: [id], onDelete: SetNull)
+  owner  User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([reviewId, sortOrder])
+  @@index([ownerId, reviewId])
+  @@index([orphanedAt])
+  @@index([reviewId, createdAt])
+  @@map("review_photos")
+}
+
+model ReviewHelpfulVote {
+  id        String   @id @default(cuid())
+  reviewId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@map("review_helpful_votes")
+}
+
+model ReviewReport {
+  id           String             @id @default(cuid())
+  reviewId     String
+  userId       String
+  reason       ReviewReportReason
+  details      String?
+  status       ReviewReportStatus @default(OPEN)
+  resolvedAt   DateTime?
+  resolvedById String?
+  createdAt    DateTime           @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([status, createdAt])
+  @@map("review_reports")
+}
+
+/// Append-only history of moderation. Survives deletion of the review (reviewId set to null,
+/// with a snapshot in metadata).
+model ReviewModerationLog {
+  id          String        @id @default(cuid())
+  reviewId    String?
+  adminUserId String?
+  actorType   String        @default("ADMIN") // ADMIN | CUSTOMER | SYSTEM
+  action      String
+  fromStatus  ReviewStatus?
+  toStatus    ReviewStatus?
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+
+  review Review? @relation(fields: [reviewId], references: [id], onDelete: SetNull)
+
+  @@index([reviewId, createdAt])
+  @@map("review_moderation_logs")
 }
 
 // ───────────── Admin ─────────────

@@ -3,7 +3,15 @@ import { notFound } from 'next/navigation';
 import { SectionHeading } from '@/components/home/section-heading';
 import { ProductCard } from '@/components/product/product-card';
 import { ProductView } from '@/components/product/product-view';
-import { ApiRequestError, getProduct, getRelatedProducts, safe } from '@/lib/api';
+import { ProductReviews } from '@/components/reviews/product-reviews';
+import {
+  ApiRequestError,
+  getProduct,
+  getRelatedProducts,
+  getReviewSummary,
+  getReviews,
+  safe,
+} from '@/lib/api';
 import { colorways, effectivePrice, isPurchasableStock } from '@/lib/catalog';
 import { SITE } from '@/lib/site';
 
@@ -45,7 +53,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
 export default async function ProductPage({ params, searchParams }: Props) {
   const product = await load(params.slug);
-  const related = await safe(getRelatedProducts(params.slug));
+  const [related, reviewSummary, reviewPage] = await Promise.all([
+    safe(getRelatedProducts(params.slug)),
+    safe(getReviewSummary(product.id)),
+    safe(getReviews(product.id)),
+  ]);
 
   // Structured data only states what is known: no offer unless a real price is set.
   const price = effectivePrice(product);
@@ -60,6 +72,34 @@ export default async function ProductPage({ params, searchParams }: Props) {
     description: product.description,
     brand: { '@type': 'Brand', name: SITE.name },
     image: product.colors.flatMap((c) => c.images.map((i) => i.url)),
+    // Ratings and reviews only when real published reviews exist AND are shown on this page.
+    ...(reviewSummary &&
+    reviewSummary.count > 0 &&
+    reviewSummary.average !== null &&
+    reviewPage?.items.length
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: reviewSummary.average.toFixed(1),
+            reviewCount: reviewSummary.count,
+            bestRating: 5,
+            worstRating: 1,
+          },
+          review: reviewPage.items.map((r) => ({
+            '@type': 'Review',
+            author: { '@type': 'Person', name: r.author },
+            datePublished: r.publishedAt.slice(0, 10),
+            reviewRating: {
+              '@type': 'Rating',
+              ratingValue: r.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+            ...(r.title && { name: r.title }),
+            reviewBody: r.body,
+          })),
+        }
+      : {}),
     ...(price !== null && {
       offers: {
         '@type': 'Offer',
@@ -83,6 +123,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
         initialColorSlug={searchParams.color}
         initialSize={searchParams.size}
       />
+
+      {reviewSummary && reviewPage && (
+        <div className="container-luxe pb-4">
+          <ProductReviews
+            productId={product.id}
+            productName={product.name}
+            fallbackImage={product.colors[0]?.imageUrl ?? null}
+            initialSummary={reviewSummary}
+            initialPage={reviewPage}
+          />
+        </div>
+      )}
 
       {related && related.items.length > 0 && (
         <section aria-labelledby="related-title" className="container-luxe py-16 lg:py-24">

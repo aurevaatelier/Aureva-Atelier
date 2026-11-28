@@ -1,0 +1,46 @@
+{
+  "folder": "aureva/verify-reviews",
+  "at": "2026-11-28T05:48:47.973Z",
+  "beforeUpload": {
+    "originalHasGps": true,
+    "afterServerStripHasGps": false,
+    "secretRemoved": true
+  },
+  "upload": {
+    "stored": {
+      "publicId": "(random)",
+      "width": 900,
+      "height": 1200,
+      "bytes": 9835,
+      "format": "jpg"
+    },
+    "signedThumb": {
+      "status": 200,
+      "type": "image/webp",
+      "bytes": 2258
+    },
+    "signedLarge": {
+      "status": 200,
+      "type": "image/webp",
+      "bytes": 9170
+    },
+    "unsignedPublicUrl": 404,
+    "unsignedPrivateUrl": 401,
+    "storedOriginal": {
+      "status": 200,
+      "bytes": 9835,
+      "hasGpsOrExif": false,
+      "secretPresent": false
+    }
+  },
+  "retire": {
+    "oldMediumUrlStatus": 404,
+    "newMediumUrlStatus": 200
+  },
+  "destroy": {
+    "thumbStatusAfterDestroy": 404
+  },
+  "cleanup": {
+    "leftoverDeleted": 1
+  }
+}

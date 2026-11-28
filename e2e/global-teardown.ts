@@ -7,6 +7,8 @@ const { v2: cloudinary } = apiRequire('cloudinary') as typeof import('cloudinary
 
 /** Must match E2E_MEDIA_FOLDER in playwright.config.ts. Never a real homepage folder. */
 const PREFIX = 'aureva-atelier/e2e-homepage/';
+/** Must match E2E_REVIEW_FOLDER in playwright.config.ts. */
+const REVIEW_PREFIX = 'aureva/e2e-reviews/';
 
 /** Removes every file the browser tests uploaded to Cloudinary (and nothing else). */
 export default async function globalTeardown(): Promise<void> {
@@ -35,4 +37,14 @@ export default async function globalTeardown(): Promise<void> {
       `[e2e teardown] Cloudinary ${resource_type}s deleted under ${PREFIX}: ${n}${res.error ? ' (error)' : ''}`,
     );
   }
+  // Customer review photos are stored privately.
+  const reviews = (await cloudinary.api
+    .delete_resources_by_prefix(REVIEW_PREFIX, { resource_type: 'image', type: 'private' })
+    .catch((e: unknown) => ({ error: e }))) as {
+    deleted?: Record<string, string>;
+    error?: unknown;
+  };
+  console.log(
+    `[e2e teardown] Cloudinary review photos deleted under ${REVIEW_PREFIX}: ${reviews.deleted ? Object.keys(reviews.deleted).length : 0}${reviews.error ? ' (error)' : ''}`,
+  );
 }

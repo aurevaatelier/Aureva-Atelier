@@ -75,6 +75,8 @@ export interface ProductSummary {
   isNew: boolean;
   category: { name: string; slug: string };
   colors: ProductColorOption[];
+  /** From published reviews only; null when there are none (never a placeholder rating). */
+  rating: { average: number; count: number } | null;
 }
 
 export interface ProductDetail extends ProductSummary {
@@ -283,6 +285,8 @@ export interface OrderView {
     colorName: string | null;
     size: string | null;
     sku: string;
+    /** the product this line was (null if it has since been removed from the catalogue) */
+    productId?: string | null;
     imageUrl: string | null;
     quantity: number;
     unitPrice: number;

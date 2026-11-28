@@ -1,4 +1,12 @@
-import { auth, createAdmin, createCtx, orderAsCustomer, registerCustomer, resetDb, seedCatalog } from './helpers';
+import {
+  auth,
+  createAdmin,
+  createCtx,
+  orderAsCustomer,
+  registerCustomer,
+  resetDb,
+  seedCatalog,
+} from './helpers';
 import type { Fixture, TestCtx } from './helpers';
 
 describe('Admin order management', () => {
@@ -19,7 +27,11 @@ describe('Admin order management', () => {
   });
 
   const patch = (token: string, id: string, status: string, extra: Record<string, unknown> = {}) =>
-    ctx.http().patch(`/api/v1/admin/orders/${id}/status`).set(auth(token)).send({ status, ...extra });
+    ctx
+      .http()
+      .patch(`/api/v1/admin/orders/${id}/status`)
+      .set(auth(token))
+      .send({ status, ...extra });
 
   describe('access control', () => {
     it('rejects anonymous requests', async () => {
@@ -31,13 +43,26 @@ describe('Admin order management', () => {
       const c = await registerCustomer(ctx, 'c@example.com');
       await ctx.http().get('/api/v1/admin/orders').set(auth(c.token)).expect(403);
       await ctx.http().get('/api/v1/admin/orders/x').set(auth(c.token)).expect(403);
-      await ctx.http().patch('/api/v1/admin/orders/x/status').set(auth(c.token)).send({ status: 'PROCESSING' }).expect(403);
-      await ctx.http().post('/api/v1/admin/orders/x/cancel').set(auth(c.token)).send({ reason: 'abc' }).expect(403);
+      await ctx
+        .http()
+        .patch('/api/v1/admin/orders/x/status')
+        .set(auth(c.token))
+        .send({ status: 'PROCESSING' })
+        .expect(403);
+      await ctx
+        .http()
+        .post('/api/v1/admin/orders/x/cancel')
+        .set(auth(c.token))
+        .send({ reason: 'abc' })
+        .expect(403);
       await ctx.http().get('/api/v1/admin/orders/export').set(auth(c.token)).expect(403);
     });
 
     it('rejects a deactivated admin immediately', async () => {
-      await ctx.prisma.adminUser.updateMany({ where: { email: 'manager@example.com' }, data: { isActive: false } });
+      await ctx.prisma.adminUser.updateMany({
+        where: { email: 'manager@example.com' },
+        data: { isActive: false },
+      });
       await ctx.http().get('/api/v1/admin/orders').set(auth(manager)).expect(403);
     });
 
@@ -45,11 +70,23 @@ describe('Admin order management', () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
       await ctx.http().get('/api/v1/admin/orders').set(auth(support)).expect(200);
       await ctx.http().get(`/api/v1/admin/orders/${o.order.id}`).set(auth(support)).expect(200);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/notes`).set(auth(support)).send({ body: 'Called customer' }).expect(201);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/notes`)
+        .set(auth(support))
+        .send({ body: 'Called customer' })
+        .expect(201);
       await patch(support, o.order.id, 'PROCESSING').expect(403);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/cancel`).set(auth(support)).send({ reason: 'no' }).expect(403);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/cancel`)
+        .set(auth(support))
+        .send({ reason: 'no' })
+        .expect(403);
       await ctx.http().get('/api/v1/admin/orders/export').set(auth(support)).expect(403);
-      expect((await ctx.prisma.order.findUniqueOrThrow({ where: { id: o.order.id } })).status).toBe('CONFIRMED');
+      expect((await ctx.prisma.order.findUniqueOrThrow({ where: { id: o.order.id } })).status).toBe(
+        'CONFIRMED',
+      );
     });
   });
 
@@ -58,21 +95,54 @@ describe('Admin order management', () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
       await patch(manager, o.order.id, 'PROCESSING').expect(200);
       await patch(manager, o.order.id, 'PACKED').expect(200);
-      const shipped = await patch(manager, o.order.id, 'SHIPPED', { carrier: 'BlueDart', trackingNumber: 'BD1', trackingUrl: 'https://track.example.com/BD1' });
+      const shipped = await patch(manager, o.order.id, 'SHIPPED', {
+        carrier: 'BlueDart',
+        trackingNumber: 'BD1',
+        trackingUrl: 'https://track.example.com/BD1',
+      });
       expect(shipped.status).toBe(200);
-      expect(shipped.body.shipment).toMatchObject({ carrier: 'BlueDart', trackingNumber: 'BD1', status: 'IN_TRANSIT' });
+      expect(shipped.body.shipment).toMatchObject({
+        carrier: 'BlueDart',
+        trackingNumber: 'BD1',
+        status: 'IN_TRANSIT',
+      });
       await patch(manager, o.order.id, 'OUT_FOR_DELIVERY').expect(200);
       const delivered = await patch(manager, o.order.id, 'DELIVERED');
-      expect(delivered.body).toMatchObject({ status: 'DELIVERED', paymentStatus: 'PAID', allowedTransitions: ['RETURN_REQUESTED'] });
+      expect(delivered.body).toMatchObject({
+        status: 'DELIVERED',
+        paymentStatus: 'PAID',
+        allowedTransitions: ['RETURN_REQUESTED'],
+      });
       expect(delivered.body.deliveredAt).not.toBeNull();
 
-      const hist = await ctx.prisma.orderStatusHistory.findMany({ where: { orderId: o.order.id }, orderBy: { createdAt: 'asc' } });
-      expect(hist.map((h) => h.toStatus)).toEqual(['CONFIRMED', 'PROCESSING', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+      const hist = await ctx.prisma.orderStatusHistory.findMany({
+        where: { orderId: o.order.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(hist.map((h) => h.toStatus)).toEqual([
+        'CONFIRMED',
+        'PROCESSING',
+        'PACKED',
+        'SHIPPED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+      ]);
       expect(hist.slice(1).every((h) => h.actorType === 'ADMIN')).toBe(true);
 
-      const mails = (await ctx.prisma.notification.findMany({ where: { orderId: o.order.id } })).map((n) => n.template).sort();
-      expect(mails).toEqual(['order_delivered', 'order_placed', 'order_processing', 'order_shipped']);
-      const audits = await ctx.prisma.auditLog.count({ where: { entityId: o.order.id, action: 'order.status' } });
+      const mails = (await ctx.prisma.notification.findMany({ where: { orderId: o.order.id } }))
+        .map((n) => n.template)
+        .sort();
+      // Delivery also invites the (registered) customer to review what they received.
+      expect(mails).toEqual([
+        'order_delivered',
+        'order_placed',
+        'order_processing',
+        'order_shipped',
+        'review_invitation',
+      ]);
+      const audits = await ctx.prisma.auditLog.count({
+        where: { entityId: o.order.id, action: 'order.status' },
+      });
       expect(audits).toBe(5);
     });
 
@@ -87,10 +157,12 @@ describe('Admin order management', () => {
       const res = await patch(manager, o.order.id, target);
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('INVALID_TRANSITION');
-      expect((await ctx.prisma.order.findUniqueOrThrow({ where: { id: o.order.id } })).status).toBe('CONFIRMED');
+      expect((await ctx.prisma.order.findUniqueOrThrow({ where: { id: o.order.id } })).status).toBe(
+        'CONFIRMED',
+      );
     });
 
-    it('does not let admin raise a return on the customer\'s behalf', async () => {
+    it("does not let admin raise a return on the customer's behalf", async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
       expect((await patch(manager, o.order.id, 'RETURN_REQUESTED')).status).toBe(409);
     });
@@ -103,7 +175,12 @@ describe('Admin order management', () => {
 
     it('cannot move out of a terminal status', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/cancel`).set(auth(manager)).send({ reason: 'Out of fabric' }).expect(201);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/cancel`)
+        .set(auth(manager))
+        .send({ reason: 'Out of fabric' })
+        .expect(201);
       for (const s of ['CONFIRMED', 'PROCESSING', 'DELIVERED']) {
         expect((await patch(manager, o.order.id, s)).status).toBe(409);
       }
@@ -113,27 +190,57 @@ describe('Admin order management', () => {
   describe('cancellation by admin', () => {
     it('cancels with a reason: restores stock, audit-logs, e-mails', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S, 2);
-      const res = await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/cancel`).set(auth(manager)).send({ reason: 'Out of fabric' });
+      const res = await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/cancel`)
+        .set(auth(manager))
+        .send({ reason: 'Out of fabric' });
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ status: 'CANCELLED', cancelReason: 'Out of fabric' });
-      expect((await ctx.prisma.inventory.findUniqueOrThrow({ where: { variantId: fx.variants.S } })).quantity).toBe(5);
-      expect(await ctx.prisma.auditLog.count({ where: { entityId: o.order.id, action: 'order.cancel' } })).toBe(1);
-      expect((await ctx.prisma.notification.findMany({ where: { orderId: o.order.id } })).map((n) => n.template)).toContain('order_cancelled');
+      expect(
+        (await ctx.prisma.inventory.findUniqueOrThrow({ where: { variantId: fx.variants.S } }))
+          .quantity,
+      ).toBe(5);
+      expect(
+        await ctx.prisma.auditLog.count({
+          where: { entityId: o.order.id, action: 'order.cancel' },
+        }),
+      ).toBe(1);
+      expect(
+        (await ctx.prisma.notification.findMany({ where: { orderId: o.order.id } })).map(
+          (n) => n.template,
+        ),
+      ).toContain('order_cancelled');
     });
 
     it('requires a reason, and works through the status endpoint too', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/cancel`).set(auth(manager)).send({}).expect(400);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/cancel`)
+        .set(auth(manager))
+        .send({})
+        .expect(400);
       expect((await patch(manager, o.order.id, 'CANCELLED')).status).toBe(400);
-      expect((await patch(manager, o.order.id, 'CANCELLED', { reason: 'Customer called' })).status).toBe(200);
+      expect(
+        (await patch(manager, o.order.id, 'CANCELLED', { reason: 'Customer called' })).status,
+      ).toBe(200);
     });
 
     it('refuses once the order has shipped', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      for (const s of ['PROCESSING', 'PACKED', 'SHIPPED']) await patch(manager, o.order.id, s).expect(200);
-      const res = await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/cancel`).set(auth(manager)).send({ reason: 'too late' });
+      for (const s of ['PROCESSING', 'PACKED', 'SHIPPED'])
+        await patch(manager, o.order.id, s).expect(200);
+      const res = await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/cancel`)
+        .set(auth(manager))
+        .send({ reason: 'too late' });
       expect(res.status).toBe(409);
-      expect((await ctx.prisma.inventory.findUniqueOrThrow({ where: { variantId: fx.variants.S } })).quantity).toBe(4);
+      expect(
+        (await ctx.prisma.inventory.findUniqueOrThrow({ where: { variantId: fx.variants.S } }))
+          .quantity,
+      ).toBe(4);
     });
   });
 
@@ -145,7 +252,11 @@ describe('Admin order management', () => {
       const get = (qs: string) => ctx.http().get(`/api/v1/admin/orders?${qs}`).set(auth(manager));
 
       expect((await get('')).body.total).toBe(2);
-      expect((await get(`q=${a.orderNumber}`)).body.items.map((i: { orderNumber: string }) => i.orderNumber)).toEqual([a.orderNumber]);
+      expect(
+        (await get(`q=${a.orderNumber}`)).body.items.map(
+          (i: { orderNumber: string }) => i.orderNumber,
+        ),
+      ).toEqual([a.orderNumber]);
       expect((await get('q=asha@')).body.total).toBe(2); // e-mail search, case-insensitive
       expect((await get(`q=${b.orderNumber.slice(-6)}`)).body.total).toBe(1); // partial order number
       expect((await get('q=9876543210')).body.total).toBe(2); // phone
@@ -164,7 +275,12 @@ describe('Admin order management', () => {
 
     it('shows customer, items, delivery details, notes and stock in the detail view', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/notes`).set(auth(manager)).send({ body: 'Gift wrap please' }).expect(201);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/notes`)
+        .set(auth(manager))
+        .send({ body: 'Gift wrap please' })
+        .expect(201);
       const res = await ctx.http().get(`/api/v1/admin/orders/${o.order.id}`).set(auth(manager));
       expect(res.body).toMatchObject({ email: 'asha@example.com', userId: o.userId });
       expect(res.body.address).toMatchObject({ city: 'Lucknow', pincode: '226001' });
@@ -179,14 +295,22 @@ describe('Admin order management', () => {
 
     it('rejects empty notes', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      await ctx.http().post(`/api/v1/admin/orders/${o.order.id}/notes`).set(auth(manager)).send({ body: '  ' }).expect(400);
+      await ctx
+        .http()
+        .post(`/api/v1/admin/orders/${o.order.id}/notes`)
+        .set(auth(manager))
+        .send({ body: '  ' })
+        .expect(400);
     });
   });
 
   describe('CSV export', () => {
     it('exports matching orders as CSV and audit-logs the export', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      const res = await ctx.http().get('/api/v1/admin/orders/export?status=CONFIRMED').set(auth(manager));
+      const res = await ctx
+        .http()
+        .get('/api/v1/admin/orders/export?status=CONFIRMED')
+        .set(auth(manager));
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toMatch(/text\/csv/);
       expect(res.headers['content-disposition']).toMatch(/attachment/);
@@ -200,7 +324,10 @@ describe('Admin order management', () => {
 
     it('neutralises spreadsheet formulas in customer-supplied text', async () => {
       const o = await orderAsCustomer(ctx, 'c@example.com', fx.variants.S);
-      await ctx.prisma.address.update({ where: { id: o.order.shippingAddressId }, data: { fullName: '=HYPERLINK("http://evil","x")' } });
+      await ctx.prisma.address.update({
+        where: { id: o.order.shippingAddressId },
+        data: { fullName: '=HYPERLINK("http://evil","x")' },
+      });
       const res = await ctx.http().get('/api/v1/admin/orders/export').set(auth(manager));
       expect(res.text).not.toMatch(/,=HYPERLINK/);
       expect(res.text).toContain(`'=HYPERLINK`);

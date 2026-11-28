@@ -100,6 +100,11 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       : `${this.appUrl}/account/orders`;
   }
 
+  /** Absolute storefront URL for a path, e.g. /account/reviews. */
+  siteUrl(path: string): string {
+    return `${this.appUrl}${path}`;
+  }
+
   /** Queue an e-mail. Call inside the transaction that changes the order. */
   async enqueue(
     tx: Db,

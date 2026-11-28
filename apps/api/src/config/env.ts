@@ -28,6 +28,11 @@ const envSchema = z.object({
   // Image storage (optional until product photos are uploaded from the admin)
   CLOUDINARY_URL: z.string().optional(),
   /** Cloudinary folder for homepage media (tests use their own folder). */
+  /** Cloudinary folder for customer review photos (tests use their own folder). */
+  REVIEW_MEDIA_FOLDER: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9/_-]{0,80}$/, 'lowercase letters, digits, "-", "_" and "/" only')
+    .optional(),
   HOMEPAGE_MEDIA_FOLDER: z
     .string()
     .regex(/^[a-z0-9][a-z0-9/_-]{0,80}$/, 'lowercase letters, digits, "-", "_" and "/" only')
