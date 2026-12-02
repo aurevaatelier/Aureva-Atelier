@@ -14,7 +14,7 @@ import { productHref } from '@/lib/catalog';
 
 function Skeleton() {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4">
       {Array.from({ length: 8 }, (_, i) => (
         <div key={i} className="animate-pulse">
           <div className="bg-ivory-300 aspect-[3/4]" />
@@ -93,35 +93,20 @@ export function WishlistPage() {
 
   if (wishlist.loading)
     return (
-      <main className="container-luxe py-12 sm:py-16">
-        <p className="eyebrow">Aureva Atelier</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl">Your Wishlist</h1>
-        <div className="mt-9">
-          <Skeleton />
-        </div>
+      <main className="container-luxe min-h-[55vh] pb-16 pt-4 sm:pb-24 sm:pt-6">
+        <Skeleton />
       </main>
     );
 
   return (
-    <main className="container-luxe min-h-[55vh] py-12 sm:py-16">
-      <header className="mb-9 text-center sm:mb-12">
-        <p className="eyebrow">Aureva Atelier</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl">Your Wishlist</h1>
-        <p className="text-cocoa-400 mt-3 text-sm">A little collection of everything you love.</p>
-        {wishlist.count > 0 && (
-          <p className="tracking-luxe text-cocoa-300 mt-4 text-[10px] uppercase">
-            {wishlist.count} {wishlist.count === 1 ? 'piece' : 'pieces'}
-          </p>
-        )}
-      </header>
-
+    <main className="container-luxe min-h-[55vh] pb-16 pt-4 sm:pb-24 sm:pt-6">
       {wishlist.syncing && (
-        <div className="text-cocoa-400 mb-5 text-center text-xs" role="status">
+        <div className="text-cocoa-400 mb-3 text-xs" role="status">
           Syncing saved pieces…
         </div>
       )}
       {wishlist.count === 0 ? (
-        <section className="mx-auto flex max-w-lg flex-col items-center py-12 text-center">
+        <section className="mx-auto flex max-w-lg flex-col items-center py-16 text-center">
           <HeartIcon size={34} />
           <h2 className="font-display mt-6 text-3xl">Your wishlist is waiting.</h2>
           <p className="text-cocoa-400 mt-3 max-w-sm text-sm leading-relaxed">
@@ -139,7 +124,10 @@ export function WishlistPage() {
           {wishlist.items.length === 0 ? (
             <Skeleton />
           ) : (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
+            <div
+              data-testid="wishlist-grid"
+              className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4"
+            >
               {wishlist.items.map((item) => (
                 <article key={item.product.id} className="group min-w-0">
                   <div className="bg-ivory-300 relative aspect-[3/4] overflow-hidden">
@@ -172,9 +160,8 @@ export function WishlistPage() {
                       <HeartIcon size={17} filled />
                     </button>
                   </div>
-                  <div className="pt-3 text-center sm:pt-4">
-                    {item.collection && <p className="eyebrow">{item.collection.name}</p>}
-                    <h2 className="font-display mt-1 text-base leading-snug sm:text-lg">
+                  <div className="pt-4 text-center">
+                    <h2 className="font-display mt-1.5 text-lg leading-snug">
                       <Link
                         href={productHref(item.product.slug, item.product.colors[0]?.slug)}
                         className="hover:text-champagne-600"

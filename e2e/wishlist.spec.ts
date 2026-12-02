@@ -9,14 +9,21 @@ async function saveTestProduct(page: import('@playwright/test').Page) {
   await expect(page.getByRole('link', { name: 'Wishlist (1)' })).toBeVisible();
 }
 
+async function wishlistColumnCount(page: import('@playwright/test').Page) {
+  return page
+    .getByTestId('wishlist-grid')
+    .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+}
+
 test('guest wishlist persists, can be removed, and shows the premium empty state', async ({
   page,
 }) => {
   await saveTestProduct(page);
   await page.reload();
   await page.goto('/wishlist');
-  await expect(page.getByRole('heading', { name: 'Your Wishlist' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your Wishlist' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Test Dress' })).toBeVisible();
+  expect(await wishlistColumnCount(page)).toBe(4);
   await page.screenshot({ path: 'test-results/wishlist-desktop.png', fullPage: true });
   await page.getByRole('button', { name: 'Remove Test Dress from wishlist' }).click();
   await expect(page.getByRole('heading', { name: 'Your wishlist is waiting.' })).toBeVisible();
@@ -85,9 +92,13 @@ test('API save failure rolls back the optimistic heart and mobile layout stays w
   await page.unroute('**/api/v1/wishlist/guest-products**');
   await page.getByRole('button', { name: 'Add Test Dress to wishlist' }).click();
   await expect(page.getByRole('link', { name: 'Wishlist (1)' })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto('/wishlist');
   await expect(page.getByRole('heading', { name: 'Test Dress' })).toBeVisible();
+  expect(await wishlistColumnCount(page)).toBe(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await wishlistColumnCount(page)).toBe(2);
   await expect
     .poll(() =>
       page
