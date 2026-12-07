@@ -74,6 +74,7 @@ describe('e-mail templates', () => {
   const names = [
     'order_placed', 'order_confirmed', 'order_processing', 'order_shipped', 'order_delivered',
     'order_cancelled', 'return_requested', 'refund_initiated', 'refund_completed',
+    'order_out_for_delivery', 'return_approved', 'return_rejected', 'order_returned',
   ] as const;
 
   it.each(names)('renders %s with branding, the order number and a link', (t) => {

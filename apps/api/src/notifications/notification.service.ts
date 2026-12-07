@@ -7,8 +7,8 @@ import { Resend } from 'resend';
 import type { Db } from '../cart/cart.service';
 import type { Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
-import { renderEmail } from './templates';
-import type { EmailPayload, TemplateName } from './templates';
+import { renderEmail, senderFor } from './templates';
+import type { EmailPayload, Sender, TemplateName } from './templates';
 
 /** Something that can deliver one e-mail. Swapped for a fake in tests. */
 export interface EmailSender {
@@ -18,8 +18,10 @@ export interface EmailSender {
     subject: string;
     html: string;
     text: string;
+    /** Notification id: also the provider idempotency key, so a retry cannot send twice. */
     ref: string;
-  }): Promise<void>;
+    sender?: Sender;
+  }): Promise<string | void>;
 }
 export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 
@@ -27,30 +29,67 @@ export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 @Injectable()
 export class ResendSender implements EmailSender {
   private readonly client: Resend | null;
-  private readonly from: string;
+  private readonly from: Record<Sender, string>;
+  private readonly replyTo?: string;
 
   constructor(config: ConfigService<Env, true>) {
     const key = config.get('RESEND_API_KEY', { infer: true });
     this.client = key ? new Resend(key) : null;
-    this.from = config.get('EMAIL_FROM', { infer: true });
+    const fallback = config.get('EMAIL_FROM', { infer: true });
+    this.from = {
+      orders: config.get('EMAIL_FROM_ORDERS', { infer: true }) ?? fallback,
+      account: config.get('EMAIL_FROM_ACCOUNT', { infer: true }) ?? fallback,
+      admin: config.get('EMAIL_FROM_ADMIN', { infer: true }) ?? fallback,
+    };
+    this.replyTo = config.get('EMAIL_REPLY_TO', { infer: true });
   }
 
   get enabled(): boolean {
     return this.client !== null;
   }
 
-  async send(msg: { to: string; subject: string; html: string; text: string; ref: string }) {
+  async send(msg: Parameters<EmailSender['send']>[0]) {
     if (!this.client) throw new Error('E-mail is not configured');
-    const { error } = await this.client.emails.send({
-      from: this.from,
-      to: msg.to,
-      subject: msg.subject,
-      html: msg.html,
-      text: msg.text,
-      headers: { 'X-Entity-Ref-ID': msg.ref },
-    });
+    const { data, error } = await this.client.emails.send(
+      {
+        from: this.from[msg.sender ?? 'account'],
+        to: msg.to,
+        ...(this.replyTo && { replyTo: this.replyTo }),
+        subject: msg.subject,
+        html: msg.html,
+        text: msg.text,
+        headers: { 'X-Entity-Ref-ID': msg.ref },
+      },
+      // The provider ignores a second request with the same key for 24 hours.
+      { idempotencyKey: msg.ref },
+    );
     if (error) throw new Error(`${error.name}: ${error.message}`);
+    return data?.id;
   }
+}
+
+/** Provider limits (free plan: 100 a day). Waiting is the only cure, so no attempt is used up. */
+const LIMIT_ERRORS = /daily_quota_exceeded|monthly_quota_exceeded|rate_limit_exceeded/;
+/** Templates whose link carries a one-time secret. */
+const SECRET_LINKS = new Set<string>([
+  'password_reset',
+  'email_verification',
+  'admin_password_reset',
+  'admin_invitation',
+]);
+/** After queuing, keep checking often for this long (covers the transaction committing). */
+const BUSY_MS = 2 * 60_000;
+/** Otherwise look only when a retry is due, or this often, so the database can sleep. */
+const IDLE_MS = 30 * 60_000;
+
+/** The queued data minus the one-time token, kept once the message no longer needs to be sent. */
+function withoutSecrets(n: Notification): Prisma.InputJsonValue | undefined {
+  if (!SECRET_LINKS.has(n.template)) return undefined;
+  const payload = { ...(n.payload as Record<string, unknown>) };
+  for (const key of ['orderUrl', 'ctaUrl']) {
+    if (typeof payload[key] === 'string') payload[key] = (payload[key] as string).split('?')[0];
+  }
+  return payload as Prisma.InputJsonValue;
 }
 
 /**
@@ -62,6 +101,9 @@ export class ResendSender implements EmailSender {
 export class NotificationService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationService.name);
   private timer?: NodeJS.Timeout;
+  private busyUntil = 0;
+  private nextCheck = 0;
+  private running = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -76,13 +118,31 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('RESEND_API_KEY is not set: order e-mails are queued but not sent.');
     }
     this.timer = setInterval(() => {
-      this.processDue().catch((e) => this.logger.error(e));
+      this.tick().catch((e) => this.logger.error(e));
     }, seconds * 1000);
     this.timer.unref();
   }
 
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Runs on the timer, but touches the database only when there can be something to send. */
+  private async tick(now = Date.now()): Promise<void> {
+    if (this.running || !this.sender.enabled) return;
+    if (now > this.busyUntil && now < this.nextCheck) return;
+    this.running = true;
+    try {
+      await this.processDue();
+      const next = await this.prisma.notification.findFirst({
+        where: { status: 'PENDING' },
+        orderBy: { nextAttemptAt: 'asc' },
+        select: { nextAttemptAt: true },
+      });
+      this.nextCheck = Math.min(next?.nextAttemptAt.getTime() ?? Infinity, now + IDLE_MS);
+    } finally {
+      this.running = false;
+    }
   }
 
   /** false when no provider is configured (queued mail is then never delivered). */
@@ -110,6 +170,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     tx: Db,
     input: { orderId: string | null; template: TemplateName; to: string; payload: EmailPayload },
   ): Promise<void> {
+    this.busyUntil = Date.now() + BUSY_MS;
     await tx.notification.create({
       data: {
         orderId: input.orderId,
@@ -134,16 +195,47 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     const max = this.config.get('EMAIL_MAX_ATTEMPTS', { infer: true });
     let sent = 0;
     let failed = 0;
-    for (const n of claimed) {
+    const brand = {
+      siteUrl: this.appUrl,
+      contactEmail: this.config.get('EMAIL_REPLY_TO', { infer: true }),
+    };
+    for (const [index, n] of claimed.entries()) {
       try {
-        const mail = renderEmail(n.template as TemplateName, n.payload as unknown as EmailPayload);
-        await this.sender.send({ to: n.toEmail, ...mail, ref: n.id });
+        const template = n.template as TemplateName;
+        const mail = renderEmail(template, n.payload as unknown as EmailPayload, brand);
+        const providerId = await this.sender.send({
+          to: n.toEmail,
+          ...mail,
+          ref: n.id,
+          sender: senderFor(template),
+        });
         await this.prisma.notification.update({
           where: { id: n.id },
-          data: { status: 'SENT', sentAt: new Date(), lastError: null },
+          data: {
+            status: 'SENT',
+            sentAt: new Date(),
+            lastError: null,
+            payload: withoutSecrets(n),
+          },
         });
+        if (providerId) this.logger.log(`e-mail ${n.id} (${n.template}) accepted as ${providerId}`);
         sent++;
       } catch (err) {
+        const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+        if (LIMIT_ERRORS.test(reason)) {
+          // Everything still claimed would hit the same wall: put it all back for later.
+          const wait = reason.includes('rate_limit') ? 60_000 : 3_600_000;
+          await this.prisma.notification.updateMany({
+            where: { id: { in: claimed.slice(index).map((c) => c.id) } },
+            data: {
+              attempts: { decrement: 1 },
+              nextAttemptAt: new Date(now.getTime() + wait),
+              lastError: reason,
+            },
+          });
+          this.logger.warn('e-mail provider limit reached: queued messages will be sent later');
+          break;
+        }
         failed++;
         const giveUp = n.attempts >= max;
         // 1m, 2m, 4m, 8m ... capped at 1h
@@ -153,7 +245,8 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
           data: {
             status: giveUp ? 'FAILED' : 'PENDING',
             nextAttemptAt: new Date(now.getTime() + delayMs),
-            lastError: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+            lastError: reason,
+            ...(giveUp && { payload: withoutSecrets(n) }),
           },
         });
         // Log the id and template only - never the recipient or message body.

@@ -5,6 +5,10 @@ export type TemplateName =
   | 'order_confirmed'
   | 'order_processing'
   | 'order_shipped'
+  | 'order_out_for_delivery'
+  | 'order_returned'
+  | 'return_approved'
+  | 'return_rejected'
   | 'order_delivered'
   | 'order_cancelled'
   | 'return_requested'
@@ -54,6 +58,15 @@ export interface Rendered {
   html: string;
   text: string;
 }
+
+/** Which sender address a template goes out from. */
+export type Sender = 'orders' | 'account' | 'admin';
+export const senderFor = (template: TemplateName): Sender =>
+  template.startsWith('admin_')
+    ? 'admin'
+    : /^(order|return|refund)_/.test(template)
+      ? 'orders'
+      : 'account';
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -142,6 +155,28 @@ const COPY: Record<TemplateName, Copy> = {
         .filter(Boolean)
         .join(' '),
   },
+  order_out_for_delivery: {
+    subject: (p) => `Order ${p.orderNumber} is out for delivery`,
+    heading: 'Out for delivery',
+    lead: () =>
+      'Your order is out for delivery. If you chose Cash on Delivery, please keep the amount ready.',
+  },
+  return_approved: {
+    subject: (p) => `Return approved for order ${p.orderNumber}`,
+    heading: 'Your return is approved',
+    lead: () => 'We have approved your return request. Our team will contact you about the next step.',
+  },
+  return_rejected: {
+    subject: (p) => `About your return for order ${p.orderNumber}`,
+    heading: 'We could not approve your return',
+    lead: () =>
+      'We were not able to approve your return request. Reply to this email if you would like us to explain or look again.',
+  },
+  order_returned: {
+    subject: (p) => `We have received your return for order ${p.orderNumber}`,
+    heading: 'Your return has arrived',
+    lead: () => 'The returned items have reached us. We will email you about any refund that is due.',
+  },
   order_delivered: {
     subject: (p) => `Order ${p.orderNumber} delivered`,
     heading: 'Your order has been delivered',
@@ -202,52 +237,102 @@ const COPY: Record<TemplateName, Copy> = {
   },
 };
 
-export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
+/** The brand palette and type of the storefront, with fallbacks every mail client has. */
+const INK = '#3F2F22';
+const COCOA = '#684E38';
+const MUTED = '#8A735F';
+const RULE = '#E6D8C9';
+const SERIF = "'Cormorant Garamond',Georgia,'Times New Roman',serif";
+const SANS = "Jost,'Helvetica Neue',Arial,sans-serif";
+
+export interface Brand {
+  /** Public storefront origin, without a trailing slash. */
+  siteUrl: string;
+  /** Monitored inbox shown in the footer; replies go there too. */
+  contactEmail?: string;
+}
+
+const DEFAULT_BRAND: Brand = { siteUrl: 'https://aurevaatelier.in' };
+
+const ctaLabel = (template: TemplateName) =>
+  template === 'password_reset' || template === 'admin_password_reset'
+    ? 'Reset your password'
+    : template === 'admin_invitation'
+      ? 'Accept invitation'
+      : template === 'admin_security_notice'
+        ? 'Open admin'
+        : template === 'email_verification'
+          ? 'Confirm email address'
+          : 'View your order';
+
+export function renderEmail(
+  template: TemplateName,
+  p: EmailPayload,
+  brand: Brand = DEFAULT_BRAND,
+): Rendered {
   const c = COPY[template];
+  const site = brand.siteUrl.replace(/\/+$/, '');
+  const cell = `padding:12px 0;border-bottom:1px solid ${RULE};font-family:${SANS};font-size:14px;line-height:1.5;color:${INK}`;
   const rows =
     c.showItems && p.items?.length
       ? p.items
           .map(
             (i) =>
-              `<tr><td style="padding:12px 0;border-bottom:1px solid #e6dccd;font-size:14px;color:#3b2f2a">${esc(i.name)}<br><span style="color:#8a7a6c;font-size:12px">${esc(i.detail)} · Qty ${i.quantity}</span></td><td align="right" style="padding:12px 0;border-bottom:1px solid #e6dccd;font-size:14px;color:#3b2f2a">${inr(i.lineTotal)}</td></tr>`,
+              `<tr><td style="${cell}">${esc(i.name)}<br><span style="color:${MUTED};font-size:12px">${esc(i.detail)} · Qty ${i.quantity}</span></td><td align="right" valign="top" style="${cell};white-space:nowrap">${inr(i.lineTotal)}</td></tr>`,
           )
           .join('')
       : '';
   const totalRow =
     rows && p.grandTotal !== undefined
-      ? `<tr><td style="padding:14px 0;font-size:14px;color:#3b2f2a"><strong>Total${p.paymentMethod ? ` (${esc(p.paymentMethod)})` : ''}</strong></td><td align="right" style="padding:14px 0;font-size:14px;color:#3b2f2a"><strong>${inr(p.grandTotal)}</strong></td></tr>`
+      ? `<tr><td style="${cell};border:0"><strong>Total${p.paymentMethod ? ` (${esc(p.paymentMethod)})` : ''}</strong></td><td align="right" style="${cell};border:0;white-space:nowrap"><strong>${inr(p.grandTotal)}</strong></td></tr>`
       : '';
   const items = rows
-    ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dccd;margin-top:20px">${rows}${totalRow}</table>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${RULE};margin-top:22px">${rows}${totalRow}</table>`
     : '';
   const greeting = p.customerName ? `Dear ${esc(p.customerName)},` : 'Hello,';
   const link =
     p.ctaUrl ?? (p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl);
-  const cta =
-    p.ctaLabel ??
-    (template === 'password_reset' || template === 'admin_password_reset'
-      ? 'Reset your password'
-      : template === 'admin_invitation'
-        ? 'Accept invitation'
-        : template === 'admin_security_notice'
-          ? 'Open admin'
-      : template === 'email_verification'
-        ? 'Confirm email address'
-        : 'View your order');
-  const html = `<!doctype html><html><body style="margin:0;background:#f6eee3;font-family:Georgia,'Times New Roman',serif">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
-<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fbf8f3;border:1px solid #e6dccd">
-<tr><td align="center" style="padding:28px 24px 8px;letter-spacing:.28em;text-transform:uppercase;font-size:13px;color:#3b2f2a">Aureva Atelier</td></tr>
-<tr><td style="padding:8px 36px 32px;color:#3b2f2a">
-<h1 style="font-weight:normal;font-size:24px;margin:16px 0 12px">${esc(c.heading)}</h1>
-<p style="font-size:14px;line-height:1.7;margin:0 0 8px">${greeting}</p>
-<p style="font-size:14px;line-height:1.7;margin:0">${esc(c.lead(p))}</p>
-${p.orderNumber ? `<p style="font-size:12px;color:#8a7a6c;margin:18px 0 0;letter-spacing:.08em">ORDER ${esc(p.orderNumber)}</p>` : ''}
-${items}
-<p style="margin:28px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#3b2f2a;color:#fbf8f3;text-decoration:none;padding:12px 26px;font-size:12px;letter-spacing:.18em;text-transform:uppercase">${esc(cta)}</a></p>
+  const cta = p.ctaLabel ?? ctaLabel(template);
+  const paragraph = `font-family:${SANS};font-size:15px;line-height:1.7;color:${INK}`;
+  const footerLink = (href: string, label: string) =>
+    `<a href="${esc(href)}" style="color:${COCOA};text-decoration:underline">${label}</a>`;
+  const links = [
+    footerLink(`${site}/`, 'Visit our website'),
+    ...(senderFor(template) === 'admin'
+      ? []
+      : [footerLink(`${site}/shop`, 'Shop'), footerLink(`${site}/contact`, 'Contact us')]),
+  ].join(' &nbsp;·&nbsp; ');
+
+  const html = `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>${esc(c.subject(p))}</title>
+<style>@media (max-width:600px){.outer{padding:0 !important}.pad{padding-left:22px !important;padding-right:22px !important}.cta{display:block !important;text-align:center !important}}</style>
+</head>
+<body style="margin:0;padding:0;background:#F8F1EB">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(c.heading)} · Aureva Atelier</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8F1EB"><tr><td align="center" class="outer" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FDFBF8;border:1px solid ${RULE}">
+<tr><td align="center" style="padding:28px 24px 18px;border-bottom:1px solid ${RULE}">
+<a href="${esc(site)}/"><img src="${esc(site)}/brand/email-logo.png" width="72" height="88" alt="Aureva Atelier" style="display:block;border:0;font-family:${SERIF};font-size:20px;color:${COCOA}"></a>
 </td></tr>
-<tr><td align="center" style="padding:18px;border-top:1px solid #e6dccd;font-size:11px;color:#8a7a6c">Handcrafted Chikankari · Aureva Atelier</td></tr>
+<tr><td class="pad" style="padding:26px 40px 34px">
+<h1 style="margin:0 0 16px;font-family:${SERIF};font-weight:500;font-size:28px;line-height:1.25;color:${COCOA}">${esc(c.heading)}</h1>
+<p style="margin:0 0 8px;${paragraph}">${greeting}</p>
+<p style="margin:0;${paragraph}">${esc(c.lead(p))}</p>
+${p.orderNumber ? `<p style="margin:20px 0 0;font-family:${SANS};font-size:12px;letter-spacing:.16em;color:${MUTED}">ORDER ${esc(p.orderNumber)}</p>` : ''}
+${items}
+<p style="margin:30px 0 0"><a class="cta" href="${esc(link)}" style="display:inline-block;background:${COCOA};color:#FDFBF8;text-decoration:none;padding:14px 28px;font-family:${SANS};font-size:12px;letter-spacing:.18em;text-transform:uppercase">${esc(cta)}</a></p>
+<p style="margin:22px 0 0;font-family:${SANS};font-size:12px;line-height:1.6;color:${MUTED}">If the button does not work, copy this link into your browser:<br><a href="${esc(link)}" style="color:${MUTED};word-break:break-all">${esc(link)}</a></p>
+</td></tr>
+<tr><td align="center" class="pad" style="padding:22px 24px;border-top:3px solid #C9A96E;background:#FAF5EF;font-family:${SANS};font-size:12px;line-height:1.9;color:${MUTED}">
+${links}<br>
+${brand.contactEmail ? `Questions? Write to ${footerLink(`mailto:${brand.contactEmail}`, esc(brand.contactEmail))}<br>` : ''}Aureva Atelier · Handcrafted Chikankari
+</td></tr>
 </table></td></tr></table></body></html>`;
+
   const text = [
     c.heading,
     '',
@@ -262,6 +347,8 @@ ${items}
     `${cta}: ${link}`,
     '',
     'Aureva Atelier',
+    `${site}/`,
+    ...(brand.contactEmail ? [brand.contactEmail] : []),
   ].join('\n');
   return { subject: c.subject(p), html, text };
 }

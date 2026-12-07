@@ -22,7 +22,8 @@ services:
     # The free plan has no pre-deploy step, so pending migrations are applied at the end of the
     # build; a failed migration aborts the deploy. Never `migrate reset` here.
     startCommand: node apps/api/dist/main.js
-    healthCheckPath: /api/v1/health/ready
+    # Process check only: a database query every few seconds would keep Neon's free compute awake.
+    healthCheckPath: /api/v1/health/live
     envVars:
       - key: NODE_VERSION
         value: '24'
@@ -70,7 +71,20 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
-        sync: false
+        value: Aureva Atelier <noreply@aurevaatelier.in>
+      - key: EMAIL_FROM_ORDERS
+        value: Aureva Atelier <orders@aurevaatelier.in>
+      - key: EMAIL_FROM_ACCOUNT
+        value: Aureva Atelier <noreply@aurevaatelier.in>
+      - key: EMAIL_FROM_ADMIN
+        value: Aureva Atelier <admin@aurevaatelier.in>
+      - key: EMAIL_REPLY_TO
+        value: aurevaatelier2401@gmail.com
+      - key: EMAIL_MAX_ATTEMPTS
+        value: '10'
+      # Housekeeping every 30 minutes, so the database can sleep in between.
+      - key: MAINTENANCE_INTERVAL_SECONDS
+        value: '1800'
       - key: SENTRY_DSN
         sync: false
       - key: RETURN_WINDOW_DAYS

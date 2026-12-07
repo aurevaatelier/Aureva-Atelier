@@ -85,7 +85,30 @@ production.
 Add the domain in Resend and in Netlify, then create at GoDaddy **exactly** the records each
 dashboard shows. Keep the existing `_dmarc` record. Netlify issues the HTTPS certificate once DNS
 resolves. Then set on Render: `APP_URL=https://aurevaatelier.in`,
-`CORS_ORIGINS=https://aurevaatelier.in`, `EMAIL_FROM`, `RESEND_API_KEY`.
+`CORS_ORIGINS=https://aurevaatelier.in`, `RESEND_API_KEY` and the sender settings from
+`render.yaml`:
+
+| Setting             | Address                 | Used for                                               |
+| ------------------- | ----------------------- | ------------------------------------------------------ |
+| `EMAIL_FROM_ORDERS` | orders@aurevaatelier.in | Orders, shipping, delivery, cancellation, returns, refunds |
+| `EMAIL_FROM_ACCOUNT` | noreply@aurevaatelier.in | Email confirmation, password reset, reviews          |
+| `EMAIL_FROM_ADMIN`  | admin@aurevaatelier.in  | Administrator invitations, resets, security notices    |
+| `EMAIL_REPLY_TO`    | a monitored inbox       | Customer replies; shown in every footer                |
+
+These are sending addresses only: no mailbox exists on the domain, so keep `EMAIL_REPLY_TO` set.
+
+How sending behaves:
+
+- Mail is written to the `notifications` table in the same transaction as the order, and sent
+  afterwards. A provider failure never changes the order.
+- Failures are retried with growing delays up to `EMAIL_MAX_ATTEMPTS`, then marked `FAILED`. A daily
+  or rate limit does not use up an attempt. Each message carries its id as Resend's idempotency key.
+- Retries run only while the API is awake; anything due is sent after the next visit wakes it.
+- There is no admin screen for failed mail yet. Check the API log or the `notifications` table, and
+  the delivery status in the Resend dashboard.
+
+To keep Neon within its free hours, the mail worker queries the database only when something is
+queued or due, housekeeping runs every 30 minutes, and Render's health check uses `/health/live`.
 
 ### 2.6 First Super Admin
 

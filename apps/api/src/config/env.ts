@@ -76,6 +76,12 @@ const envSchema = z.object({
   // E-mail (Resend). Without a key, e-mails are queued in the database but not sent.
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Aureva Atelier <orders@example.com>'),
+  // Per-purpose senders ("Name <address>"); each falls back to EMAIL_FROM.
+  EMAIL_FROM_ORDERS: z.string().optional(),
+  EMAIL_FROM_ACCOUNT: z.string().optional(),
+  EMAIL_FROM_ADMIN: z.string().optional(),
+  /** A monitored inbox: replies go here and it is shown in e-mail footers. */
+  EMAIL_REPLY_TO: z.string().email().optional(),
   EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
   // 0 disables the background e-mail worker
   EMAIL_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(15),

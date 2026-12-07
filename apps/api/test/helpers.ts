@@ -12,7 +12,7 @@ import type { EmailSender } from '../src/notifications/notification.service';
 
 export class FakeSender implements EmailSender {
   enabled = true;
-  sent: { to: string; subject: string; html: string; text: string; ref: string }[] = [];
+  sent: { to: string; subject: string; html: string; text: string; ref: string; sender?: string }[] = [];
   failNext = 0;
   async send(msg: FakeSender['sent'][number]) {
     if (this.failNext > 0) {

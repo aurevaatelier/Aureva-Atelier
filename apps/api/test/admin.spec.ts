@@ -135,6 +135,7 @@ describe('Admin order management', () => {
       // Delivery also invites the (registered) customer to review what they received.
       expect(mails).toEqual([
         'order_delivered',
+        'order_out_for_delivery',
         'order_placed',
         'order_processing',
         'order_shipped',
