@@ -132,7 +132,7 @@ describe('administrator authentication, 2FA and management', () => {
     const done = await ctx.http().post(`${A}/2fa/enroll/complete`).send({ challengeToken: l.body.challengeToken }).expect(200);
     expect(done.body.accessToken).toBeTruthy();
     expect(JSON.stringify(done.body)).not.toContain('refreshToken');
-    const cookies = (done.headers['set-cookie'] as string[]).join('\n');
+    const cookies = (done.headers['set-cookie'] as unknown as string[]).join('\n');
     expect(cookies).toMatch(/aureva_admin_rt=.*HttpOnly/i);
     expect(cookies).toMatch(/SameSite=Strict/i);
     await ctx.http().get('/api/v1/admin/orders').set(auth(done.body.accessToken)).expect(200);
