@@ -61,13 +61,19 @@ interface ApiInit extends RequestInit {
   tags?: string[];
 }
 
+/** Identifies server rendering to the API. Never sent from the browser: the secret stays server side. */
+const serverHeaders = (): Record<string, string> =>
+  typeof window === 'undefined' && process.env.PROXY_SHARED_SECRET
+    ? { 'x-proxy-secret': process.env.PROXY_SHARED_SECRET }
+    : {};
+
 export async function apiFetch<T>(
   path: string,
   { revalidate, tags = ['catalog'], ...init }: ApiInit = {},
 ): Promise<T> {
   const res = await resilientFetch(`${API_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init.headers },
+    headers: { 'Content-Type': 'application/json', ...serverHeaders(), ...init.headers },
     ...(revalidate !== undefined
       ? { next: { revalidate, tags } }
       : { cache: 'no-store' as const }),

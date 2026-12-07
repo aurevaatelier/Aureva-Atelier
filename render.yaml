@@ -35,6 +35,12 @@ services:
       # Render's load balancer is the single proxy in front of the service.
       - key: TRUST_PROXY_HOPS
         value: '1'
+      # Several proxies sit in front of the service, so the caller's address comes from the edge.
+      - key: CLIENT_IP_HEADER
+        value: true-client-ip
+      # Same random value (32+ characters) as on Netlify; lets the storefront pass visitor addresses.
+      - key: PROXY_SHARED_SECRET
+        sync: false
       # Public checkout stays closed until launch is approved.
       - key: CHECKOUT_ENABLED
         value: 'false'

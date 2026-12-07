@@ -101,8 +101,10 @@ Store the recovery codes offline.
 
 ### 2.7 Checks that only work after deployment
 
-- **Rate limits behind the proxy:** sign in wrongly from two different networks and confirm they are
-  limited separately. If they share one limit, adjust `TRUST_PROXY_HOPS`.
+- **Visitor addresses behind the proxies:** the API reads the caller from `CLIENT_IP_HEADER`
+  (`true-client-ip`), and accepts the address the storefront forwards only with
+  `PROXY_SHARED_SECRET`, which must be identical on Render and Netlify. In the Render logs, confirm a
+  request made through the website is attributed to your own address.
 - Cold start: leave the API idle for 20 minutes, then load the shop and a product page.
 - HTTPS on the apex, `www` redirect, no `[CONFIRM` text or `/design-system` page visible.
 

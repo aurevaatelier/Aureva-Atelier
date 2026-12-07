@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import type { Server } from 'node:http';
 import { AppModule } from './app.module';
+import { clientIp } from './common/http/client-ip';
 import type { Env } from './config/env';
 
 async function bootstrap(): Promise<void> {
@@ -23,6 +24,13 @@ async function bootstrap(): Promise<void> {
   // configured number of hops makes rate limits per-client (not per-load-balancer) without letting
   // clients spoof their address.
   app.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
+  // Where hop counting is not enough (platform edge plus the storefront proxy), see client-ip.ts.
+  app.use(
+    clientIp({
+      header: config.get('CLIENT_IP_HEADER', { infer: true }),
+      secret: config.get('PROXY_SHARED_SECRET', { infer: true }),
+    }),
+  );
 
   // Security headers
   app.use(helmet());

@@ -1,8 +1,10 @@
+import type { ExecutionContext } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import type { ClientRequest } from './common/http/client-ip';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountModule } from './account/account.module';
 import { AdminAuthModule } from './admin-auth/admin-auth.module';
@@ -56,6 +58,7 @@ import { scrubQuery, scrubUrl } from './common/redact';
                 'req.headers.authorization',
                 'req.headers.cookie',
                 'req.headers["x-cart-token"]',
+                'req.headers["x-proxy-secret"]',
                 'res.headers["set-cookie"]',
               ],
               censor: '[Filtered]',
@@ -77,12 +80,17 @@ import { scrubQuery, scrubUrl } from './common/redact';
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => [
-        {
-          ttl: config.get('THROTTLE_TTL_MS', { infer: true }),
-          limit: config.get('THROTTLE_LIMIT', { infer: true }),
-        },
-      ],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        // Server rendering reads for every visitor from one address, so it is not limited.
+        skipIf: (context: ExecutionContext) =>
+          !!context.switchToHttp().getRequest<ClientRequest>().storefrontServerRead,
+        throttlers: [
+          {
+            ttl: config.get('THROTTLE_TTL_MS', { infer: true }),
+            limit: config.get('THROTTLE_LIMIT', { infer: true }),
+          },
+        ],
+      }),
     }),
     PrismaModule,
     NotificationsModule,

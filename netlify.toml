@@ -5,6 +5,7 @@
 # Set in the Netlify UI (they depend on the Render service address):
 #   API_PROXY_TARGET  https://<service>.onrender.com          (proxies /api/v1 on this domain)
 #   API_SERVER_URL    https://<service>.onrender.com/api/v1   (server-side rendering)
+#   PROXY_SHARED_SECRET  same value as on Render                (per-visitor rate limits)
 #   SITE_INDEXING     allow                                   (at launch only)
 
 [build]

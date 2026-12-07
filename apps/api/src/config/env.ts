@@ -17,6 +17,10 @@ const envSchema = z.object({
    * Never "true" - that would let any client spoof its IP.
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  /** Header in which the platform edge states the caller's address (Render: true-client-ip). */
+  CLIENT_IP_HEADER: z.string().regex(/^[A-Za-z0-9-]+$/).optional(),
+  /** Shared with the storefront so it may pass on the visitor's address. Same value on both. */
+  PROXY_SHARED_SECRET: z.string().min(32).optional(),
   /** Milliseconds before a request is abandoned. */
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   DATABASE_URL: z.string().url(),
