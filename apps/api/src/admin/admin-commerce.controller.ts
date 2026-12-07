@@ -14,11 +14,12 @@ import { z } from 'zod';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminGuard, AdminRoles } from './admin.guard';
+import { AdminGuard, Can } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 
 /** Shipping rates, coupons and housekeeping. Reads: any admin. Writes: SUPER_ADMIN / MANAGER. */
 @UseGuards(AdminGuard)
+@Can('settings.read')
 @Controller('admin')
 export class AdminCommerceController {
   constructor(
@@ -27,12 +28,13 @@ export class AdminCommerceController {
   ) {}
 
   @Get('shipping-methods')
+  @Can('shipping.read')
   async shippingMethods() {
     return { items: await this.prisma.shippingMethod.findMany({ orderBy: { sortOrder: 'asc' } }) };
   }
 
   @Patch('shipping-methods/:id')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('shipping.write')
   async updateShipping(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(adminShippingSchema))
@@ -60,7 +62,7 @@ export class AdminCommerceController {
   }
 
   @Post('coupons')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('settings.write')
   async createCoupon(
     @Body(new ZodValidationPipe(adminCouponSchema)) body: AdminCouponInput,
     @Req() req: AdminRequest,
@@ -87,7 +89,7 @@ export class AdminCommerceController {
   }
 
   @Patch('coupons/:id')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('settings.write')
   async setCouponActive(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(z.object({ isActive: z.boolean() }))) body: { isActive: boolean },
@@ -104,7 +106,7 @@ export class AdminCommerceController {
 
   /** Release expired checkouts and mark stale bags abandoned right now. */
   @Post('maintenance/run')
-  @AdminRoles('SUPER_ADMIN')
+  @Can('settings.admin')
   run() {
     return this.maintenance.runOnce();
   }

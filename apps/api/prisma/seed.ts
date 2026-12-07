@@ -629,7 +629,11 @@ async function main(): Promise<void> {
 
   // Optional first admin from environment (never a hard-coded password).
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
-  if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    // Production admins are provisioned only with `npm run admin:create-super -w @aureva/api`
+    // (masked password prompt, mandatory 2FA). The seed never creates one there.
+    console.log('Production: seed does not create administrators (use admin:create-super)');
+  } else if (ADMIN_EMAIL && ADMIN_PASSWORD) {
     await prisma.adminUser.upsert({
       where: { email: ADMIN_EMAIL.toLowerCase() },
       update: {},

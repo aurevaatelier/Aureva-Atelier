@@ -20,7 +20,7 @@ import { AdminGate, apiMessage } from './admin-session';
 import type { AdminCall } from './admin-session';
 
 export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
-  return <AdminGate title="Order">{(call) => <Detail call={call} orderId={orderId} />}</AdminGate>;
+  return <AdminGate title="Order" requires="orders.read">{(call) => <Detail call={call} orderId={orderId} />}</AdminGate>;
 }
 
 const textarea =
@@ -104,7 +104,7 @@ function Detail({ call, orderId }: { call: AdminCall; orderId: string }) {
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">Order</p>
-          <h1 className="mt-2 text-4xl">{order.orderNumber}</h1>
+          <h2 className="mt-2 text-4xl">{order.orderNumber}</h2>
           <p className="text-cocoa-300 mt-1 text-xs">Placed {dateTime(order.placedAt)}</p>
         </div>
         <div className="flex items-center gap-4">

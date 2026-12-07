@@ -32,6 +32,13 @@ const nextConfig = {
       { source: '/chikankari', destination: '/chikankari-kurtis', permanent: false },
     ];
   },
+  // Same-origin API (recommended for the admin area): set API_PROXY_TARGET to the API origin on
+  // Render and NEXT_PUBLIC_API_URL=/api/v1. Browser calls then stay on the storefront domain, so the
+  // admin refresh cookie is first-party (SameSite=Strict) and CORS is not involved.
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET?.replace(/\/+$/, '');
+    return target ? [{ source: '/api/v1/:path*', destination: `${target}/api/v1/:path*` }] : [];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

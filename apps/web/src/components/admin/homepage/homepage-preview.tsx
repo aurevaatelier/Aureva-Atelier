@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { PublicHomepage } from '@aureva/shared';
-import { ADMIN_TOKEN_KEY } from '@/components/admin/admin-app';
+import { adminFetch, restoreSession } from '@/lib/admin-session';
 import { HomepageView, type HomepageData } from '@/components/home/homepage-view';
 import { setAnnouncementPreview } from '@/components/layout/announcement-bar';
 import {
@@ -27,18 +27,10 @@ export function HomepagePreview() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    let token: string | null = null;
-    try {
-      token = window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
-    } catch {
-      /* ignore */
-    }
-    if (!token)
-      return setError('Sign in to the admin dashboard first, then open the preview again.');
     (async () => {
-      const draft = await apiFetch<PublicHomepage>('/admin/homepage/preview', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      if (!(await restoreSession()))
+        return setError('Sign in to the admin dashboard first, then open the preview again.');
+      const draft = await adminFetch<PublicHomepage>('/admin/homepage/preview');
       const { featuredSlug, spotlightSlug } = draft.collections;
       const [products, categories, testimonials, featured, spotlight] = await Promise.all([
         safe(getProducts({ sort: 'newest', limit: 8 })),

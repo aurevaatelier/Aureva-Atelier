@@ -22,7 +22,7 @@ import {
   type AdminStatusInput,
 } from '@aureva/shared';
 import type { z } from 'zod';
-import { AdminGuard, AdminRoles } from '../admin/admin.guard';
+import { AdminGuard, Can } from '../admin/admin.guard';
 import type { AdminRequest } from '../admin/admin.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { ZodBody, ZodQueryDoc } from '../common/swagger';
@@ -45,6 +45,7 @@ const QUERY_FIELDS = ['q', 'status', 'paymentStatus', 'from', 'to', 'page', 'pag
 @ApiTags('Admin orders')
 @ApiBearerAuth()
 @UseGuards(AdminGuard)
+@Can('orders.read')
 @Controller('admin/orders')
 export class AdminOrdersController {
   constructor(private readonly orders: OrdersService) {}
@@ -58,7 +59,7 @@ export class AdminOrdersController {
 
   // Declared before ':id' so "export" is not read as an order id.
   @Get('export')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('orders.export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="aureva-orders.csv"')
   @Header('Cache-Control', 'no-store')
@@ -78,7 +79,7 @@ export class AdminOrdersController {
   }
 
   @Patch(':id/status')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('orders.write')
   @ApiOperation({
     summary: 'Move an order to its next status (only legal transitions are accepted)',
   })
@@ -92,7 +93,7 @@ export class AdminOrdersController {
   }
 
   @Post(':id/notes')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER', 'SUPPORT')
+  @Can('orders.write', 'orders.note')
   @ApiOperation({ summary: 'Add an internal note (never shown to the customer)' })
   @ZodBody(adminNoteSchema)
   note(
@@ -104,7 +105,7 @@ export class AdminOrdersController {
   }
 
   @Post(':id/cancel')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('orders.write')
   @ApiOperation({
     summary: 'Cancel an order: restores stock, releases the coupon, opens a refund if paid',
   })
@@ -118,7 +119,7 @@ export class AdminOrdersController {
   }
 
   @Post(':id/return-decision')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('returns.write')
   @ApiOperation({ summary: 'Approve or reject a customer return request' })
   @ZodBody(adminReturnDecisionSchema)
   returnDecision(
@@ -131,7 +132,7 @@ export class AdminOrdersController {
   }
 
   @Post(':id/refunds/:refundId/confirm')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('returns.write')
   @ApiOperation({ summary: 'Record the payment provider confirmation that a refund was paid out' })
   @ZodBody(adminRefundConfirmSchema)
   confirmRefund(

@@ -31,7 +31,7 @@ const label = 'tracking-luxe text-cocoa-400 mb-2 block text-[11px] font-medium u
 
 export function ReviewsAdminPage() {
   return (
-    <AdminGate title="Reviews">
+    <AdminGate title="Reviews" requires="reviews.read">
       {(call, token) => <ReviewsAdmin call={call} token={token} />}
     </AdminGate>
   );
@@ -110,7 +110,6 @@ function ReviewsAdmin({ call, token }: { call: AdminCall; token: string }) {
       >
         ← Dashboard
       </Link>
-      <h1 className="mt-2 text-4xl">Reviews</h1>
       <p className="text-cocoa-400 mt-1 text-sm">
         Only verified purchases can be reviewed, and valid reviews are published immediately.
         Moderate after publication: hide spam or abuse (with a reason), remove inappropriate photos,

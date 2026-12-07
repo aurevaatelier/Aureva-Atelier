@@ -37,7 +37,7 @@ async function bootstrap(): Promise<void> {
     origin: origins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Cart-Token'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Cart-Token', 'X-CSRF-Token'],
     exposedHeaders: ['X-Request-Id'],
     maxAge: 600,
   });

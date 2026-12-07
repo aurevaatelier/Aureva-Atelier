@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { ADMIN } from './global-setup';
+import { signInAdmin } from './admin-helpers';
 
 const SLUG = 'noor-plain-dress';
 
@@ -22,10 +22,7 @@ test.afterAll(async () => {
 });
 
 test('admin creates a product and variants without any SKU field', async ({ page }) => {
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAdmin(page);
   await page.getByRole('button', { name: 'New product' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Noor Plain Dress');
   await expect(page.getByLabel('Product code')).toHaveCount(0);

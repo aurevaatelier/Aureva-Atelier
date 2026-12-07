@@ -13,6 +13,7 @@ const prodEnv = (over: Record<string, string | undefined> = {}) => ({
   DATABASE_URL: 'postgresql://u:p@db.internal:5432/aureva?sslmode=require',
   JWT_ACCESS_SECRET: strong(),
   JWT_REFRESH_SECRET: strong(),
+  TOTP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   CORS_ORIGINS: 'https://shop.example-host.app',
   APP_URL: 'https://shop.example-host.app',
   LOG_LEVEL: 'info',
@@ -24,6 +25,12 @@ describe('production configuration rules', () => {
   beforeAll(() => delete process.env.RATE_LIMIT_OVERRIDE);
   afterAll(() => {
     if (saved !== undefined) process.env.RATE_LIMIT_OVERRIDE = saved;
+  });
+
+  it('requires a dedicated 32-byte TOTP_ENCRYPTION_KEY in production', () => {
+    expect(() => validateEnv(prodEnv({ TOTP_ENCRYPTION_KEY: undefined }))).toThrow(/TOTP_ENCRYPTION_KEY/);
+    expect(() => validateEnv(prodEnv({ TOTP_ENCRYPTION_KEY: 'too-short' }))).toThrow(/TOTP_ENCRYPTION_KEY/);
+    expect(() => validateEnv(prodEnv({ ADMIN_COOKIE_SECURE: 'false' }))).toThrow(/ADMIN_COOKIE_SECURE/);
   });
 
   it('accepts a correctly configured production environment', () => {

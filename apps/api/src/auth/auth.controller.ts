@@ -35,13 +35,6 @@ export class AuthController {
     return this.auth.login(body);
   }
 
-  /** Separate credential store (AdminUser) and token type from storefront customers. */
-  @Post('admin/login')
-  @HttpCode(200)
-  adminLogin(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput) {
-    return this.auth.adminLogin(body);
-  }
-
   @Post('refresh')
   @HttpCode(200)
   refresh(@Body(new ZodValidationPipe(refreshSchema)) body: { refreshToken: string }) {

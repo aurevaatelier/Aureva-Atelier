@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ADMIN, CUSTOMER } from './global-setup';
+import { signInAdmin } from './admin-helpers';
+import { CUSTOMER } from './global-setup';
 
 const API = 'http://localhost:4100/api/v1';
 
@@ -148,10 +149,7 @@ test('admin finds an order, moves it through fulfilment and cancels another', as
   const a = await apiOrder(request);
   const b = await apiOrder(request);
 
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAdmin(page);
   await page.getByRole('link', { name: /Orders/ }).click();
   await expect(page).toHaveURL(/\/admin\/orders$/);
 

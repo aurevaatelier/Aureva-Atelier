@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ADMIN } from './global-setup';
+import { signInAdmin } from './admin-helpers';
 
 /*
  * Admin product search and filters. The extra products are TEST FIXTURES written straight into
@@ -97,10 +97,7 @@ test.beforeAll(async () => {
 test.afterAll(cleanup);
 
 async function signIn(page: Page) {
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAdmin(page);
   await expect(page.getByTestId('product-table')).toBeVisible();
 }
 
@@ -214,10 +211,7 @@ test('mobile: product cards, no horizontal scrolling, filters fit the screen', a
     isMobile: true,
     hasTouch: true,
   });
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAdmin(page);
   const cards = page.getByTestId('product-cards');
   await expect(cards.locator('li').first()).toBeVisible();
   await expect(page.getByTestId('product-table')).toBeHidden();

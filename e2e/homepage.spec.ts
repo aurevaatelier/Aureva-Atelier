@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { ADMIN } from './global-setup';
+import { adminApiToken, signInAdmin } from './admin-helpers';
 
 /*
  * Homepage Management, end to end, against the real API and web app.
@@ -86,11 +86,8 @@ async function makeVideo(
 
 async function openManager(page: Page) {
   page.on('dialog', (d) => void d.accept());
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: /Homepage Management/ }).click();
+  await signInAdmin(page);
+  await page.getByRole('link', { name: 'Homepage', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Homepage Management' })).toBeVisible();
 }
 
@@ -114,7 +111,7 @@ const heroHeading = (page: Page) => page.locator('#hero-title');
 
 /** Cloudinary public id of a library item, looked up through the admin API by file name. */
 async function publicIdOf(page: Page, fileName: string): Promise<string> {
-  const token = await page.evaluate(() => sessionStorage.getItem('aureva:admin-token'));
+  const token = await adminApiToken(page.request, 'http://localhost:4100/api/v1');
   const res = await page.request.get('http://localhost:4100/api/v1/admin/homepage/media', {
     headers: { Authorization: `Bearer ${token}` },
   });

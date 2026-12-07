@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { ADMIN } from './global-setup';
+import { adminApiToken } from './admin-helpers';
 
 /*
  * The homepage "Your order has arrived!" review popup, end to end. The customer's order is real
@@ -112,10 +112,7 @@ async function customerWithDeliveredOrder(request: APIRequestContext) {
   const order = await (
     await request.get(`${API}/orders/${(await placed.json()).orderNumber}`, { headers })
   ).json();
-  const adminLogin = await request.post(`${API}/auth/admin/login`, {
-    data: { email: ADMIN.email, password: ADMIN.password },
-  });
-  const admin = { Authorization: `Bearer ${(await adminLogin.json()).tokens.accessToken}` };
+  const admin = { Authorization: `Bearer ${await adminApiToken(request, API)}` };
   for (const [status, extra] of [
     ['PROCESSING', {}],
     ['PACKED', {}],

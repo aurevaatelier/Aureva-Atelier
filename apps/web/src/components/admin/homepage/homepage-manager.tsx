@@ -46,7 +46,7 @@ const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function HomepageManagerPage() {
   return (
-    <AdminGate title="Homepage">{(call, token) => <Manager call={call} token={token} />}</AdminGate>
+    <AdminGate title="Homepage Management" requires="homepage.read">{(call, token) => <Manager call={call} token={token} />}</AdminGate>
   );
 }
 
@@ -229,7 +229,6 @@ function Manager({ call, token }: { call: Call; token: string }) {
           >
             ← Dashboard
           </Link>
-          <h1 className="mt-2 text-4xl">Homepage Management</h1>
           <p className="text-cocoa-300 mt-1 text-xs" data-testid="homepage-status">
             {state.published ? `Live: version ${state.published.version}` : 'Nothing published yet'}{' '}
             · {status}

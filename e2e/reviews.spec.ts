@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { ADMIN } from './global-setup';
+import { adminApiToken, signInAdmin } from './admin-helpers';
 
 /*
  * Product reviews, end to end. Photo uploads here are REAL Cloudinary uploads into the separate
@@ -47,10 +47,7 @@ test.describe.configure({ mode: 'serial' });
 let productId = '';
 
 async function adminToken(request: APIRequestContext) {
-  const r = await request.post(`${API}/auth/admin/login`, {
-    data: { email: ADMIN.email, password: ADMIN.password },
-  });
-  return (await r.json()).tokens.accessToken as string;
+  return adminApiToken(request, API);
 }
 
 /** Registers the reviewer, orders the test dress and has the admin deliver it. */
@@ -105,11 +102,8 @@ async function signIn(page: Page) {
   await expect(page.getByRole('navigation', { name: 'Account sections' })).toBeVisible();
 }
 
-async function signInAdmin(page: Page) {
-  await page.goto('/admin');
-  await page.getByLabel('Email').fill(ADMIN.email);
-  await page.getByLabel('Password', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+async function openReviews(page: Page) {
+  await signInAdmin(page);
   await page.getByRole('link', { name: /Reviews/ }).click();
   await expect(page.getByRole('heading', { name: 'Reviews', exact: true })).toBeVisible();
 }
@@ -224,7 +218,7 @@ test('admin moderates after publication: hide with a reason, restore; real numbe
   page,
   browser,
 }) => {
-  await signInAdmin(page);
+  await openReviews(page);
   await expect(page.getByTestId('review-stats')).not.toContainText('Pending');
   const row = page.getByTestId('review-table').locator('tr', { hasText: 'Fits beautifully' });
   await expect(row).toBeVisible();

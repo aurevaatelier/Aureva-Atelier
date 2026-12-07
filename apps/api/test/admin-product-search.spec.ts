@@ -160,8 +160,9 @@ describe('Admin product search', () => {
       await ctx.http().get(`/api/v1/admin/products${qs}`).set(auth(manager)).expect(400);
   });
 
-  it('keeps existing permissions: any admin reads; customers and guests cannot', async () => {
-    expect((await list('', support)).total).toBe(3);
+  it('enforces permissions: product roles read; support (no product access), customers and guests cannot', async () => {
+    expect((await list('', manager)).total).toBe(3);
+    await ctx.http().get('/api/v1/admin/products').set(auth(support)).expect(403);
     const customer = await registerCustomer(ctx, 'c@example.com');
     await ctx.http().get('/api/v1/admin/products').set(auth(customer.token)).expect(403);
     await ctx.http().get('/api/v1/admin/products').expect(401);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseKey } from '../admin-auth/admin-crypto';
 
 const bool = (fallback: 'true' | 'false') => z.enum(['true', 'false']).default(fallback);
 
@@ -23,6 +24,24 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   JWT_REFRESH_TTL: z.string().default('7d'),
+  /**
+   * Admin security. TOTP_ENCRYPTION_KEY encrypts authenticator secrets at rest: 32 random bytes,
+   * base64 (generate with `openssl rand -base64 32`). Required in production.
+   */
+  TOTP_ENCRYPTION_KEY: z.string().optional(),
+  ADMIN_ACCESS_TTL: z.string().default('15m'),
+  /** Idle limit: a session not refreshed for this long ends and needs a fresh 2FA challenge. */
+  ADMIN_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+  /** Absolute limit on one admin session, however active. */
+  ADMIN_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(168).default(12),
+  /** Password -> 2FA step must finish within this time. */
+  ADMIN_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(300),
+  ADMIN_INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  ADMIN_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
+  /** Cookie that carries the admin refresh token (HttpOnly). none needs HTTPS. */
+  ADMIN_COOKIE_SAMESITE: z.enum(['strict', 'lax', 'none']).default('strict'),
+  ADMIN_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  ADMIN_COOKIE_DOMAIN: z.string().optional(),
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
   // Image storage (optional until product photos are uploaded from the admin)
@@ -127,6 +146,12 @@ export function productionProblems(env: Env): string[] {
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
   }
+  if (!parseKey(env.TOTP_ENCRYPTION_KEY)) {
+    problems.push('TOTP_ENCRYPTION_KEY must be 32 random bytes (base64 or 64 hex characters): openssl rand -base64 32');
+  } else if (env.TOTP_ENCRYPTION_KEY === env.JWT_ACCESS_SECRET || env.TOTP_ENCRYPTION_KEY === env.JWT_REFRESH_SECRET) {
+    problems.push('TOTP_ENCRYPTION_KEY must be a dedicated key, not reused from a JWT secret');
+  }
+  if (env.ADMIN_COOKIE_SECURE === 'false') problems.push('ADMIN_COOKIE_SECURE must not be false in production');
   const origins = parseCorsOrigins(env.CORS_ORIGINS);
   if (origins.length === 0) problems.push('CORS_ORIGINS must list the storefront origin(s)');
   for (const o of origins) {

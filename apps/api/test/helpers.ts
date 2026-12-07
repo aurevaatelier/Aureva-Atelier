@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
+import type { AdminRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -116,8 +117,10 @@ export const newKey = () => `test-key-${Date.now()}-${++keySeq}-xxxxxxxxxx`;
 
 /** Mints an access token exactly like AuthService.issueTokens does (real login is rate-limited). */
 export async function mintToken(ctx: TestCtx, sub: string, email: string, type: 'user' | 'admin') {
+  // Admin tokens carry a completed two-factor login, exactly like AdminAuthService issues them.
+  const claims = type === 'admin' ? { mfa: true, authAt: Math.floor(Date.now() / 1000) } : {};
   return ctx.app.get(JwtService, { strict: false }).signAsync(
-    { sub, email, type },
+    { sub, email, type, ...claims },
     { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' },
   );
 }
@@ -132,10 +135,10 @@ export async function registerCustomer(ctx: TestCtx, email: string) {
 export async function createAdmin(
   ctx: TestCtx,
   email: string,
-  role: 'SUPER_ADMIN' | 'MANAGER' | 'SUPPORT' = 'MANAGER',
+  role: AdminRole = 'MANAGER',
 ) {
   const a = await ctx.prisma.adminUser.create({
-    data: { email, name: `Admin ${role}`, role, passwordHash: await bcrypt.hash('AdminPass1!', 4) },
+    data: { email, name: `Admin ${role}`, role, passwordHash: await bcrypt.hash('AdminPass1!', 4), totpEnabledAt: new Date() },
   });
   return mintToken(ctx, a.id, email, 'admin');
 }

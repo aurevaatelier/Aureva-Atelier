@@ -16,7 +16,6 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import type { AdminRole } from '@prisma/client';
 import {
   REVIEW_PHOTO_MAX_BYTES,
   adminReviewQuerySchema,
@@ -36,7 +35,7 @@ import {
 } from '@aureva/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AdminGuard, AdminRoles } from '../admin/admin.guard';
+import { AdminGuard, Can } from '../admin/admin.guard';
 import type { AdminRequest } from '../admin/admin.guard';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { Public } from '../common/decorators/public.decorator';
@@ -223,7 +222,6 @@ export class CustomerReviewsController {
   }
 }
 
-const MODERATE: AdminRole[] = ['SUPER_ADMIN', 'MANAGER'];
 
 /**
  * Post-publication moderation. Any active admin can read; SUPER_ADMIN / MANAGER can act (hide with
@@ -232,6 +230,7 @@ const MODERATE: AdminRole[] = ['SUPER_ADMIN', 'MANAGER'];
  * (review moderation log + audit log). There is no endpoint that edits a customer's text or rating.
  */
 @UseGuards(AdminGuard)
+@Can('reviews.read')
 @Controller('admin/reviews')
 export class AdminReviewsController {
   constructor(
@@ -263,7 +262,7 @@ export class AdminReviewsController {
   }
 
   @Patch(':reviewId/moderation')
-  @AdminRoles(...MODERATE)
+  @Can('reviews.moderate')
   @Throttle({ default: { limit: rl(120), ttl: 60_000 } })
   async moderate(
     @Param('reviewId') reviewId: string,
@@ -276,7 +275,7 @@ export class AdminReviewsController {
 
   @Post(':reviewId/response')
   @HttpCode(200)
-  @AdminRoles(...MODERATE)
+  @Can('reviews.moderate')
   @Throttle({ default: { limit: rl(60), ttl: 60_000 } })
   async respond(
     @Param('reviewId') reviewId: string,
@@ -287,7 +286,7 @@ export class AdminReviewsController {
   }
 
   @Patch(':reviewId/photos/:photoId')
-  @AdminRoles(...MODERATE)
+  @Can('reviews.moderate')
   async photo(
     @Param('reviewId') reviewId: string,
     @Param('photoId') photoId: string,
@@ -305,7 +304,7 @@ export class AdminReviewsController {
   }
 
   @Patch(':reviewId/reports')
-  @AdminRoles(...MODERATE)
+  @Can('reviews.moderate')
   async reports(
     @Param('reviewId') reviewId: string,
     @Body(new ZodValidationPipe(reviewReportResolutionSchema))
@@ -316,7 +315,7 @@ export class AdminReviewsController {
   }
 
   @Delete(':reviewId')
-  @AdminRoles(...MODERATE)
+  @Can('reviews.moderate')
   async remove(
     @Param('reviewId') reviewId: string,
     @Body(new ZodValidationPipe(reviewAdminDeleteSchema)) body: { reason: string },

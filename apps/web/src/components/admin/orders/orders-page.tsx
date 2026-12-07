@@ -31,7 +31,7 @@ const qs = (f: Filters, extra: Record<string, string | number> = {}) => {
 
 export function AdminOrdersPage() {
   return (
-    <AdminGate title="Orders">{(call, token) => <Orders call={call} token={token} />}</AdminGate>
+    <AdminGate title="Orders" requires="orders.read">{(call, token) => <Orders call={call} token={token} />}</AdminGate>
   );
 }
 
@@ -85,11 +85,7 @@ function Orders({ call, token }: { call: AdminCall; token: string }) {
   return (
     <section className="container-luxe py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">Admin</p>
-          <h1 className="mt-2 text-4xl">Orders</h1>
-        </div>
-        <div className="flex gap-3">
+        <div className="ml-auto flex gap-3">
           <Link href="/admin">
             <Button variant="ghost" size="sm">
               ← Dashboard

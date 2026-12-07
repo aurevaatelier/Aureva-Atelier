@@ -1,3 +1,4 @@
+import { ADMIN, ADMIN_TOTP_SECRET, encryptTotpSecret } from './admin-helpers';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -11,7 +12,7 @@ export const CUSTOMER = {
   password: 'Passw0rd!x',
   name: 'E2E Customer',
 };
-export const ADMIN = { email: 'e2e.admin@example.com', password: 'AdminPass1!' };
+export { ADMIN } from './admin-helpers';
 
 /** Wipes the e2e database and seeds one purchasable product, a customer and an admin. */
 export default async function globalSetup(): Promise<void> {
@@ -80,8 +81,10 @@ export default async function globalSetup(): Promise<void> {
       data: {
         email: ADMIN.email,
         name: 'E2E Admin',
-        role: 'MANAGER',
+        role: 'SUPER_ADMIN',
         passwordHash: await bcrypt.hash(ADMIN.password, 4),
+        totpSecretEnc: encryptTotpSecret(ADMIN_TOTP_SECRET),
+        totpEnabledAt: new Date(),
       },
     });
   } finally {

@@ -69,21 +69,6 @@ export class AuthService {
     };
   }
 
-  async adminLogin(input: LoginInput) {
-    const admin = await this.prisma.adminUser.findUnique({ where: { email: input.email } });
-    const ok =
-      admin && admin.isActive && (await bcrypt.compare(input.password, admin.passwordHash));
-    if (!admin || !ok) throw new UnauthorizedException('Invalid email or password');
-    await this.prisma.adminUser.update({
-      where: { id: admin.id },
-      data: { lastLoginAt: new Date() },
-    });
-    return {
-      admin: { id: admin.id, email: admin.email, name: admin.name, role: admin.role },
-      tokens: await this.issueTokens(admin.id, admin.email, 'admin'),
-    };
-  }
-
   async login(input: LoginInput) {
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
     // Same error for unknown email and wrong password - no account enumeration.
@@ -333,6 +318,8 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
+    // Administrators sign in and refresh only through /admin-auth (two-factor, cookie sessions).
+    if (payload.type !== 'user') throw new UnauthorizedException('Invalid refresh token');
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: sha256(refreshToken) },
     });

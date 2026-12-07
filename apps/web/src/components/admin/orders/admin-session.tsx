@@ -1,71 +1,27 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ADMIN_TOKEN_KEY } from '@/components/admin/admin-app';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/toast';
-import { API_URL, ApiRequestError, apiFetch } from '@/lib/api';
+import { AdminShell } from '@/components/admin/admin-shell';
+import { adminFetch, getAdminToken } from '@/lib/admin-session';
+import { API_URL, ApiRequestError } from '@/lib/api';
 
 export type AdminCall = <T>(path: string, init?: RequestInit) => Promise<T>;
 
-/** Same sign-in as the main admin console: the token lives in sessionStorage. */
+/** Signed-in frame for admin pages that need a request helper (sign-in is /admin/login). */
 export function AdminGate({
   title,
   children,
+  requires,
 }: {
   title: string;
+  requires?: string;
   children: (call: AdminCall, token: string) => ReactNode;
 }) {
-  const toast = useToast();
-  const [token, setToken] = useState<string | null | undefined>(undefined);
-
-  useEffect(() => {
-    try {
-      setToken(window.sessionStorage.getItem(ADMIN_TOKEN_KEY));
-    } catch {
-      setToken(null);
-    }
-  }, []);
-
-  const call = useCallback<AdminCall>(
-    async (path, init) => {
-      try {
-        return await apiFetch(path, {
-          ...init,
-          headers: { Authorization: `Bearer ${token}`, ...init?.headers },
-        });
-      } catch (err) {
-        if (err instanceof ApiRequestError && err.status === 401) {
-          toast.error('Session expired', 'Please sign in again.');
-          try {
-            window.sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-          } catch {
-            /* ignore */
-          }
-          setToken(null);
-        }
-        throw err;
-      }
-    },
-    [token, toast],
+  return (
+    <AdminShell title={title} requires={requires}>
+      {() => <>{children(adminFetch, getAdminToken() ?? '')}</>}
+    </AdminShell>
   );
-
-  if (token === undefined) return null;
-  if (!token) {
-    return (
-      <section className="container-luxe max-w-md py-20">
-        <p className="eyebrow">Admin</p>
-        <h1 className="mt-3 text-4xl">{title}</h1>
-        <p className="text-cocoa-400 mt-4 text-sm">Please sign in to the admin console first.</p>
-        <Link href="/admin" className="mt-6 inline-block">
-          <Button>Go to sign in</Button>
-        </Link>
-      </section>
-    );
-  }
-  return <>{children(call, token)}</>;
 }
 
 /** Downloads a protected file (CSV) by fetching it with the bearer token. */

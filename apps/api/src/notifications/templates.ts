@@ -16,7 +16,10 @@ export type TemplateName =
   | 'review_submitted'
   | 'review_published'
   | 'review_rejected'
-  | 'review_response';
+  | 'review_response'
+  | 'admin_invitation'
+  | 'admin_password_reset'
+  | 'admin_security_notice';
 
 export interface EmailItem {
   name: string;
@@ -84,6 +87,24 @@ const COPY: Record<TemplateName, Copy> = {
     heading: 'Reset your password',
     lead: () =>
       'We received a request to reset the password for your account. Use the button below to choose a new one. This link can be used once and expires in one hour. If you did not ask for this, you can safely ignore this email.',
+  },
+  admin_invitation: {
+    subject: () => 'You have been invited to the Aureva Atelier admin',
+    heading: 'Join the Aureva Atelier team',
+    lead: (p) =>
+      `${p.reason ?? 'You have been invited as an administrator.'} Open the link to choose your password and set up your authenticator app. The link works once and expires in 24 hours.`,
+  },
+  admin_password_reset: {
+    subject: () => 'Reset your Aureva Atelier admin password',
+    heading: 'Reset your admin password',
+    lead: () =>
+      'We received a request to reset your administrator password. The link works once and expires soon. Two-factor authentication is still required after the reset. If you did not ask for this, ignore this e-mail.',
+  },
+  admin_security_notice: {
+    subject: () => 'Security change on your Aureva Atelier admin account',
+    heading: 'Your admin security settings changed',
+    lead: (p) =>
+      `${p.reason ?? 'A security setting on your administrator account changed.'} If this was not you, contact the Super Admin immediately.`,
   },
   email_verification: {
     subject: () => 'Confirm your Aureva Atelier email address',
@@ -204,8 +225,12 @@ export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
     p.ctaUrl ?? (p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl);
   const cta =
     p.ctaLabel ??
-    (template === 'password_reset'
+    (template === 'password_reset' || template === 'admin_password_reset'
       ? 'Reset your password'
+      : template === 'admin_invitation'
+        ? 'Accept invitation'
+        : template === 'admin_security_notice'
+          ? 'Open admin'
       : template === 'email_verification'
         ? 'Confirm email address'
         : 'View your order');

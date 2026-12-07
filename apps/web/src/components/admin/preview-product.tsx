@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ProductDetail } from '@aureva/shared';
-import { ADMIN_TOKEN_KEY } from '@/components/admin/admin-app';
+import { adminFetch, restoreSession } from '@/lib/admin-session';
 import { ProductView } from '@/components/product/product-view';
 import { ApiRequestError, apiFetch } from '@/lib/api';
 
@@ -12,21 +12,15 @@ export function PreviewProduct({ id }: { id: string }) {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    let token: string | null = null;
-    try {
-      token = window.sessionStorage.getItem(ADMIN_TOKEN_KEY);
-    } catch {
-      /* ignore */
-    }
-    if (!token)
-      return setError('Sign in to the admin dashboard first, then open the preview again.');
-    apiFetch<ProductDetail>(`/admin/products/${id}/preview`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(setProduct)
-      .catch((e) =>
-        setError(e instanceof ApiRequestError ? e.message : 'Could not load the preview'),
-      );
+    (async () => {
+      if (!(await restoreSession()))
+        return setError('Sign in to the admin dashboard first, then open the preview again.');
+      try {
+        setProduct(await adminFetch<ProductDetail>(`/admin/products/${id}/preview`));
+      } catch (e) {
+        setError(e instanceof ApiRequestError ? e.message : 'Could not load the preview');
+      }
+    })();
   }, [id]);
 
   if (error) {

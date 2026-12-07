@@ -24,7 +24,7 @@ import {
 } from '@aureva/shared';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminGuard, AdminRoles } from './admin.guard';
+import { AdminGuard, Can } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -49,6 +49,7 @@ function stockOf(
 
 /** Catalogue management. Reading is open to any admin; writes need SUPER_ADMIN or MANAGER. */
 @UseGuards(AdminGuard)
+@Can('products.read')
 @Controller('admin')
 export class AdminCatalogController {
   constructor(private readonly prisma: PrismaService) {}
@@ -161,7 +162,7 @@ export class AdminCatalogController {
   }
 
   @Patch('products/:id/pricing')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('inventory.write')
   async updatePricing(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updatePricingSchema)) body: UpdatePricingInput,
@@ -186,7 +187,7 @@ export class AdminCatalogController {
 
   /** Sets the on-hand quantity for one colour x size. Creates the inventory row on first set. */
   @Put('variants/:id/inventory')
-  @AdminRoles('SUPER_ADMIN', 'MANAGER')
+  @Can('inventory.write')
   async setInventory(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updateInventorySchema)) body: UpdateInventoryInput,

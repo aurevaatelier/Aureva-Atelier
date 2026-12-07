@@ -155,8 +155,8 @@ describe('Homepage management', () => {
       }
     });
 
-    it('lets SUPPORT read but not change, upload or publish', async () => {
-      await state(support);
+    it('denies SUPPORT (no homepage permission) everything, deny-by-default', async () => {
+      await ctx.http().get('/api/v1/admin/homepage').set(auth(support)).expect(403);
       const s = await state();
       await patch({ baseVersion: s.draftVersion, announcements: [] }, support).expect(403);
       await ctx

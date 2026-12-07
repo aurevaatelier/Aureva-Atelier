@@ -5,6 +5,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountModule } from './account/account.module';
+import { AdminAuthModule } from './admin-auth/admin-auth.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
@@ -86,6 +87,7 @@ import { scrubQuery, scrubUrl } from './common/redact';
     NotificationsModule,
     HealthModule,
     AuthModule,
+    AdminAuthModule,
     AdminModule,
     CatalogModule,
     CartModule,

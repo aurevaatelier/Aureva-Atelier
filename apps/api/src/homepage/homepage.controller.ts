@@ -33,10 +33,9 @@ import {
   type HomepageDraftPatch,
   type PublicHomepage,
 } from '@aureva/shared';
-import type { AdminRole } from '@prisma/client';
 import { Inject } from '@nestjs/common';
 import { z } from 'zod';
-import { AdminGuard, AdminRoles } from '../admin/admin.guard';
+import { AdminGuard, Can } from '../admin/admin.guard';
 import type { AdminRequest } from '../admin/admin.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { BusinessError } from '../common/errors';
@@ -69,7 +68,6 @@ interface UploadedMedia {
   originalname: string;
 }
 
-const WRITE: AdminRole[] = ['SUPER_ADMIN', 'MANAGER'];
 const uploadMetaSchema = z.object({ altText: plainText(200).optional() });
 const fileNameOf = (name: string | undefined, fallback: string) =>
   stripControlChars(name ?? '')
@@ -82,6 +80,7 @@ const fileNameOf = (name: string | undefined, fallback: string) =>
  * written to the audit log. Every draft edit is validated against the shared content schema.
  */
 @UseGuards(AdminGuard)
+@Can('homepage.read')
 @Controller('admin/homepage')
 export class AdminHomepageController {
   constructor(
@@ -104,7 +103,7 @@ export class AdminHomepageController {
   // ───────────── draft ─────────────
 
   @Patch()
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(120), ttl: 60_000 } })
   async patch(
     @Body(new ZodValidationPipe(homepageDraftPatchSchema)) body: HomepageDraftPatch,
@@ -119,7 +118,7 @@ export class AdminHomepageController {
   }
 
   @Post('sections')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(60), ttl: 60_000 } })
   async createSection(
     @Body(new ZodValidationPipe(homepageSectionCreateSchema))
@@ -137,7 +136,7 @@ export class AdminHomepageController {
   }
 
   @Patch('sections/:id')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(120), ttl: 60_000 } })
   async updateSection(
     @Param('id') id: string,
@@ -151,7 +150,7 @@ export class AdminHomepageController {
   }
 
   @Delete('sections/:id')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(60), ttl: 60_000 } })
   async deleteSection(
     @Param('id') id: string,
@@ -163,7 +162,7 @@ export class AdminHomepageController {
   }
 
   @Patch('reorder')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(120), ttl: 60_000 } })
   async reorder(
     @Body(new ZodValidationPipe(homepageReorderSchema)) body: { ids: string[] },
@@ -176,7 +175,7 @@ export class AdminHomepageController {
 
   @Post('discard')
   @HttpCode(200)
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(20), ttl: 60_000 } })
   async discard(@Req() req: AdminRequest): Promise<HomepageAdminState> {
     await this.homepage.discardDraft(await this.actor(req));
@@ -188,7 +187,7 @@ export class AdminHomepageController {
 
   @Post('publish')
   @HttpCode(200)
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(20), ttl: 60_000 } })
   async publish(
     @Body(new ZodValidationPipe(homepagePublishSchema))
@@ -206,7 +205,7 @@ export class AdminHomepageController {
 
   @Post('rollback')
   @HttpCode(200)
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(20), ttl: 60_000 } })
   async rollback(
     @Body(new ZodValidationPipe(homepageRollbackSchema)) body: { revisionId: string },
@@ -232,7 +231,7 @@ export class AdminHomepageController {
 
   /** Image upload through the API: size limit, real file-signature check, then Cloudinary. */
   @Post('media')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: HOMEPAGE_IMAGE_MAX_BYTES, files: 1 } }),
@@ -271,7 +270,7 @@ export class AdminHomepageController {
   /** A short-lived signed ticket for uploading one video straight to Cloudinary. */
   @Post('media/video-ticket')
   @HttpCode(200)
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(20), ttl: 60_000 } })
   async videoTicket(@Req() req: AdminRequest) {
     const ticket = this.storage.createVideoTicket();
@@ -285,7 +284,7 @@ export class AdminHomepageController {
   }
 
   @Post('media/video')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(20), ttl: 60_000 } })
   async finalizeVideo(
     @Body(new ZodValidationPipe(homepageVideoFinalizeSchema))
@@ -314,7 +313,7 @@ export class AdminHomepageController {
   }
 
   @Patch('media/:id')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   async updateMedia(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(homepageMediaUpdateSchema)) body: { altText: string },
@@ -326,7 +325,7 @@ export class AdminHomepageController {
   }
 
   @Delete('media/:id')
-  @AdminRoles(...WRITE)
+  @Can('homepage.write')
   @Throttle({ default: { limit: rl(30), ttl: 60_000 } })
   async deleteMedia(@Param('id') id: string, @Req() req: AdminRequest) {
     const m = await this.homepage.deleteMedia(id);

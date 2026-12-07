@@ -35,7 +35,7 @@ import { productInclude } from '../catalog/catalog.mapper';
 import { BusinessError } from '../common/errors';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminGuard, AdminRoles } from './admin.guard';
+import { AdminGuard, Can } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 import { adminProductInclude, missingForPublish, toAdminDetail } from './admin-product.mapper';
 import { assertImageUpload, ImageStorageService } from './image-storage.service';
@@ -48,13 +48,13 @@ interface UploadedImage {
   originalname: string;
 }
 
-const WRITE = ['SUPER_ADMIN', 'MANAGER'] as const;
 
 /**
  * Product management: create / edit products, colours, sizes, images, collection membership,
  * publishing. Reads are open to any admin; writes need SUPER_ADMIN or MANAGER and are audited.
  */
 @UseGuards(AdminGuard)
+@Can('products.read')
 @Controller('admin')
 export class AdminProductsController {
   constructor(
@@ -123,7 +123,7 @@ export class AdminProductsController {
   // ───────────── product ─────────────
 
   @Post('products')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async create(
     @Body(new ZodValidationPipe(adminProductCreateSchema))
     body: { name: string; categoryId: string },
@@ -152,7 +152,7 @@ export class AdminProductsController {
   }
 
   @Patch('products/:id')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async update(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(adminProductUpdateSchema)) body: AdminProductUpdateInput,
@@ -197,7 +197,7 @@ export class AdminProductsController {
 
   /** Refuses (422) and lists exactly what is missing until the product is commercially complete. */
   @Post('products/:id/publish')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async publish(@Param('id') id: string, @Req() req: AdminRequest): Promise<AdminProductDetail> {
     const row = await this.row(id);
     const missing = missingForPublish(row);
@@ -215,7 +215,7 @@ export class AdminProductsController {
   }
 
   @Post('products/:id/unpublish')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async unpublish(@Param('id') id: string, @Req() req: AdminRequest): Promise<AdminProductDetail> {
     await this.row(id);
     await this.prisma.product.update({ where: { id }, data: { status: 'DRAFT' } });
@@ -227,7 +227,7 @@ export class AdminProductsController {
 
   /** Creates a colour x size matrix in one transaction; stock and price start with each variant. */
   @Post('products/:id/variants/bulk')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async bulkVariants(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(adminBulkVariantsSchema))
@@ -318,7 +318,7 @@ export class AdminProductsController {
   }
 
   @Post('products/:id/colours')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async addColour(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(adminColourCreateSchema))
@@ -363,7 +363,7 @@ export class AdminProductsController {
   }
 
   @Patch('products/:id/colours/:colour')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async updateColour(
     @Param('id') id: string,
     @Param('colour') colour: string,
@@ -399,7 +399,7 @@ export class AdminProductsController {
   }
 
   @Delete('products/:id/colours/:colour')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async removeColour(
     @Param('id') id: string,
     @Param('colour') colour: string,
@@ -431,7 +431,7 @@ export class AdminProductsController {
   }
 
   @Post('products/:id/colours/:colour/sizes')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async addSize(
     @Param('id') id: string,
     @Param('colour') colour: string,
@@ -473,7 +473,7 @@ export class AdminProductsController {
   }
 
   @Patch('variants/:variantId')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async updateVariant(
     @Param('variantId') variantId: string,
     @Body(new ZodValidationPipe(adminVariantUpdateSchema))
@@ -489,7 +489,7 @@ export class AdminProductsController {
   }
 
   @Delete('variants/:variantId')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async removeVariant(
     @Param('variantId') variantId: string,
     @Req() req: AdminRequest,
@@ -533,7 +533,7 @@ export class AdminProductsController {
    * attached to the colour's first variant, which is where the storefront reads galleries from.
    */
   @Post('products/:id/colours/:colour/images')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 13 * 1024 * 1024, files: 1 } }))
   async uploadImage(
     @Param('id') id: string,
@@ -567,7 +567,7 @@ export class AdminProductsController {
   }
 
   @Patch('images/:imageId')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async updateImage(
     @Param('imageId') imageId: string,
     @Body(new ZodValidationPipe(adminImageUpdateSchema))
@@ -593,7 +593,7 @@ export class AdminProductsController {
   }
 
   @Delete('images/:imageId')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async removeImage(
     @Param('imageId') imageId: string,
     @Req() req: AdminRequest,
@@ -623,7 +623,7 @@ export class AdminProductsController {
   // ───────────── collections ─────────────
 
   @Patch('collections/:collectionId')
-  @AdminRoles(...WRITE)
+  @Can('products.write')
   async updateCollection(
     @Param('collectionId') collectionId: string,
     @Body(new ZodValidationPipe(adminCollectionUpdateSchema))

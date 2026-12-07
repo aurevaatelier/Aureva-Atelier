@@ -28,8 +28,20 @@ enum UserStatus {
 
 enum AdminRole {
   SUPER_ADMIN
+  FULL_ADMIN
+  PRODUCT_ADMIN
+  ORDER_ADMIN
+  CONTENT_ADMIN
+  /// LEGACY roles: MANAGER behaves as FULL_ADMIN, SUPPORT as a read/notes-only support role.
   MANAGER
   SUPPORT
+}
+
+enum AdminChallengePurpose {
+  /// Password verified; the admin must now enter an authenticator or recovery code.
+  VERIFY
+  /// Password verified but 2FA is not configured yet; only enrolment endpoints accept this.
+  ENROLL
 }
 
 enum ProductStatus {
@@ -164,18 +176,18 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  addresses       Address[]
-  carts           Cart[]
-  orders          Order[]
-  reviews         Review[]
-  wishlist        Wishlist[]
-  refreshTokens   RefreshToken[]
-  passwordResets  PasswordResetToken[]
+  addresses          Address[]
+  carts              Cart[]
+  orders             Order[]
+  reviews            Review[]
+  wishlist           Wishlist[]
+  refreshTokens      RefreshToken[]
+  passwordResets     PasswordResetToken[]
   emailVerifications EmailVerificationToken[]
-  reviewPhotos    ReviewPhoto[]
-  helpfulVotes    ReviewHelpfulVote[]
-  reviewReports   ReviewReport[]
-  reviewReminders ReviewReminder[]
+  reviewPhotos       ReviewPhoto[]
+  helpfulVotes       ReviewHelpfulVote[]
+  reviewReports      ReviewReport[]
+  reviewReminders    ReviewReminder[]
 
   /// e-mails about reviews (invitations after delivery, moderation outcomes)
   reviewEmails Boolean @default(true)
@@ -194,31 +206,126 @@ model AdminUser {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  auditLogs     AuditLog[]
-  refreshTokens RefreshToken[]
+  /// AES-256-GCM encrypted TOTP secret (active once totpEnabledAt is set).
+  totpSecretEnc     String?
+  /// Secret generated during enrolment; promoted to totpSecretEnc once a code is confirmed.
+  totpPendingEnc    String?
+  totpEnabledAt     DateTime?
+  /// Highest TOTP time-step accepted so far: a code can never be replayed.
+  totpLastStep      Int?
+  failedLoginCount  Int       @default(0)
+  lockedUntil       DateTime?
+  passwordChangedAt DateTime?
+  /// Access tokens issued before this instant are rejected (global session revocation).
+  sessionsRevokedAt DateTime?
+
+  auditLogs       AuditLog[]
+  refreshTokens   RefreshToken[]
+  recoveryCodes   AdminRecoveryCode[]
+  authChallenges  AdminAuthChallenge[]
+  passwordResets  AdminPasswordReset[]
+  invitationsSent AdminInvitation[]    @relation("InvitedBy")
+  invitation      AdminInvitation[]    @relation("InvitedAdmin")
 
   @@map("admin_users")
 }
 
 // Hashed refresh tokens (rotation + revocation). Belongs to exactly one of User / AdminUser.
 model RefreshToken {
-  id          String    @id @default(cuid())
-  tokenHash   String    @unique
-  userId      String?
-  adminUserId String?
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  userAgent   String?
-  ip          String?
-  createdAt   DateTime  @default(now())
+  id                String    @id @default(cuid())
+  tokenHash         String    @unique
+  userId            String?
+  adminUserId       String?
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  userAgent         String?
+  ip                String?
+  createdAt         DateTime  @default(now())
+  /// Admin sessions: one family per login; reuse of a rotated token revokes the whole family.
+  familyId          String?
+  lastUsedAt        DateTime?
+  /// Absolute end of the session, however often it is refreshed.
+  absoluteExpiresAt DateTime?
 
   user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
 
+  @@index([familyId])
   @@index([userId])
   @@index([adminUserId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model AdminRecoveryCode {
+  id          String    @id @default(cuid())
+  adminUserId String
+  /// HMAC-SHA256 of the code: the code itself is never stored.
+  codeHash    String    @unique
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@map("admin_recovery_codes")
+}
+
+/// Short-lived, restricted step between the password check and the 2FA check.
+model AdminAuthChallenge {
+  id          String                @id @default(cuid())
+  adminUserId String
+  tokenHash   String                @unique
+  purpose     AdminChallengePurpose
+  /// Enrolment only: the code was confirmed and the recovery codes were issued, awaiting acknowledgement.
+  enrolled    Boolean               @default(false)
+  attempts    Int                   @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime              @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+  @@map("admin_auth_challenges")
+}
+
+model AdminInvitation {
+  id          String    @id @default(cuid())
+  email       String
+  name        String
+  role        AdminRole
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  cancelledAt DateTime?
+  invitedById String?
+  /// Set when the invitation is accepted.
+  adminUserId String?
+  createdAt   DateTime  @default(now())
+
+  invitedBy AdminUser? @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  admin     AdminUser? @relation("InvitedAdmin", fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@map("admin_invitations")
+}
+
+model AdminPasswordReset {
+  id          String    @id @default(cuid())
+  adminUserId String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@map("admin_password_resets")
 }
 
 model Address {
@@ -753,6 +860,11 @@ model AuditLog {
   ip          String?
   userAgent   String?
   createdAt   DateTime @default(now())
+  /// SUCCESS | FAILURE | DENIED (security events); null for ordinary admin actions.
+  result      String?
+  requestId   String?
+  /// Admin affected by the action (invitations, role changes, ...), when different from the actor.
+  targetId    String?
 
   adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
 

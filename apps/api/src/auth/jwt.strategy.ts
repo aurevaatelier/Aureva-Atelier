@@ -8,6 +8,13 @@ export interface JwtPayload {
   sub: string;
   email: string;
   type: 'user' | 'admin';
+  /** Admin tokens only: a completed two-factor login. */
+  mfa?: boolean;
+  /** Admin tokens only: the session (refresh-token family) the token belongs to. */
+  sid?: string;
+  /** Admin tokens only: when the password + second factor were last entered (epoch seconds). */
+  authAt?: number;
+  iat?: number;
 }
 
 @Injectable()
