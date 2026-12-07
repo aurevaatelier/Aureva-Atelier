@@ -29,13 +29,10 @@ export function groupColours(p: AdminProductRow): AdminColour[] {
       title: first.title,
       hex: first.colorHex,
       hexEnd: first.colorHexEnd,
-      code: first.colorCode,
       variants: [...vs]
         .sort((a, b) => SIZE_ORDER.indexOf(a.size ?? '') - SIZE_ORDER.indexOf(b.size ?? ''))
         .map((v) => ({
           id: v.id,
-          sku: v.sku,
-          colorCode: v.colorCode,
           priceOverride: v.priceOverride,
           size: v.size,
           sizeNumber: v.sizeNumber,
@@ -82,7 +79,6 @@ export function recommendedBeforeSelling(p: AdminProductRow): string[] {
   if (blank(p.fabric)) out.push('Fabric');
   for (const c of groupColours({ ...p, variants: p.variants.filter((v) => v.isActive) })) {
     for (const v of c.variants) {
-      if (blank(v.sku)) out.push(`SKU for ${c.name} ${v.size}`);
       if (v.quantity === null) out.push(`Stock for ${c.name} ${v.size}`);
     }
   }
@@ -94,7 +90,6 @@ export function toAdminDetail(p: AdminProductRow): AdminProductDetail {
     id: p.id,
     slug: p.slug,
     name: p.name,
-    productCode: p.productCode,
     status: p.status,
     isFeatured: p.isFeatured,
     categoryId: p.categoryId,

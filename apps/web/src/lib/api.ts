@@ -18,7 +18,25 @@ import type {
   TestimonialSummary,
 } from '@aureva/shared';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+const LOCAL_API_URL = 'http://127.0.0.1:4000/api/v1';
+const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+
+/**
+ * Use the local API for localhost development, including Next server rendering. When a tunneled
+ * storefront is opened from another device, its browser uses the explicitly configured public API.
+ */
+export function apiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return process.env.NEXT_PUBLIC_LOCAL_API_URL ?? LOCAL_API_URL;
+    }
+    return PUBLIC_API_URL;
+  }
+  return process.env.API_SERVER_URL ??
+    (process.env.NODE_ENV === 'development' ? LOCAL_API_URL : PUBLIC_API_URL);
+}
+
+export const API_URL = apiBaseUrl();
 
 export class ApiRequestError extends Error {
   constructor(

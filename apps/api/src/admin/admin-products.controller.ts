@@ -39,13 +39,6 @@ import { AdminGuard, AdminRoles } from './admin.guard';
 import type { AdminRequest } from './admin.guard';
 import { adminProductInclude, missingForPublish, toAdminDetail } from './admin-product.mapper';
 import { assertImageUpload, ImageStorageService } from './image-storage.service';
-import {
-  autoSku,
-  generateUniqueSku,
-  normalizeSku,
-  suggestColourCode,
-  suggestProductCode,
-} from './sku';
 
 /** The file as delivered by multer (typed locally to avoid an extra types package). */
 interface UploadedImage {
@@ -58,7 +51,7 @@ interface UploadedImage {
 const WRITE = ['SUPER_ADMIN', 'MANAGER'] as const;
 
 /**
- * Product management: create / edit products, colours, sizes, SKUs, images, collection membership,
+ * Product management: create / edit products, colours, sizes, images, collection membership,
  * publishing. Reads are open to any admin; writes need SUPER_ADMIN or MANAGER and are audited.
  */
 @UseGuards(AdminGuard)
@@ -133,7 +126,7 @@ export class AdminProductsController {
   @AdminRoles(...WRITE)
   async create(
     @Body(new ZodValidationPipe(adminProductCreateSchema))
-    body: { name: string; categoryId: string; productCode?: string },
+    body: { name: string; categoryId: string },
     @Req() req: AdminRequest,
   ): Promise<AdminProductDetail> {
     await this.requireCategory(body.categoryId);
@@ -152,7 +145,6 @@ export class AdminProductsController {
         slug,
         categoryId: body.categoryId,
         status: 'DRAFT',
-        productCode: body.productCode ?? suggestProductCode(body.name),
       },
     });
     await this.audit(req, 'product.create', created.id, { name: body.name, slug });
@@ -169,7 +161,7 @@ export class AdminProductsController {
     const current = await this.load(id);
     if (body.categoryId) await this.requireCategory(body.categoryId);
     if (current.status === 'ACTIVE') {
-      // Only the description is still required while published; price, fabric, SKUs and stock
+      // Only the description is still required while published; price, fabric and stock
       // can be changed or cleared at any time.
       for (const f of ['description'] as const) {
         if (f in body && body[f] === null) {
@@ -266,75 +258,18 @@ export class AdminProductsController {
           409,
         );
       }
-      if (variant.skuMode === 'CUSTOM' && !variant.sku) {
-        throw new BusinessError(
-          'SKU_REQUIRED',
-          `Enter a custom SKU for ${variant.color} ${variant.size}.`,
-          undefined,
-          422,
-        );
-      }
     }
     if (new Set(body.colours.map((c) => slugify(c.name))).size !== body.colours.length) {
       throw new BusinessError('DUPLICATE_COLOUR', 'A colour was listed twice.', undefined, 422);
     }
-    const colourCodes = new Map(body.colours.map((c) => [slugify(c.name), c.code]));
-    for (const v of body.variants) {
-      if (colourCodes.get(slugify(v.color)) !== v.colorCode) {
-        throw new BusinessError(
-          'COLOUR_CODE_MISMATCH',
-          `The colour code for ${v.color} does not match the selected colour.`,
-          undefined,
-          422,
-        );
-      }
-    }
-    const customSkus = body.variants
-      .filter((v) => v.skuMode === 'CUSTOM')
-      .map((v) => normalizeSku(v.sku!));
-    if (new Set(customSkus).size !== customSkus.length) {
-      throw new BusinessError('SKU_TAKEN', 'Each custom SKU must be unique.', undefined, 409);
-    }
-
-    await this.guardSku(() =>
+    await this.guardWrite(() =>
       this.prisma.$transaction(
         async (tx) => {
-          const current = await tx.product.findUniqueOrThrow({
-            where: { id },
-            select: { productCode: true },
-          });
-          if (current.productCode && current.productCode !== body.productCode) {
-            throw new BusinessError(
-              'PRODUCT_CODE_LOCKED',
-              'The product code is already set and cannot be changed after variants exist.',
-              undefined,
-              409,
-            );
-          }
-          const existingSkus = await tx.productVariant.findMany({
-            where: { sku: { not: null } },
-            select: { sku: true },
-          });
-          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
-          for (const sku of customSkus) {
-            if (used.has(sku))
-              throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-            used.add(sku);
-          }
-          await tx.product.update({ where: { id }, data: { productCode: body.productCode } });
           const rows = body.variants.map((variant) => ({
             productId: id,
             color: variant.color,
-            colorCode: variant.colorCode,
             colorHex: variant.hex,
             size: variant.size,
-            sku:
-              variant.skuMode === 'CUSTOM'
-                ? normalizeSku(variant.sku!)
-                : generateUniqueSku(
-                    autoSku(body.productCode, variant.colorCode, variant.size),
-                    used,
-                  ),
             priceOverride: variant.pricePaise ?? null,
             isActive: variant.isActive,
           }));
@@ -377,7 +312,6 @@ export class AdminProductsController {
       ),
     );
     await this.audit(req, 'variants.bulk.create', id, {
-      productCode: body.productCode,
       count: body.variants.length,
     });
     return this.load(id);
@@ -404,35 +338,19 @@ export class AdminProductsController {
     if (sizes.size !== body.sizes.length)
       throw new BusinessError('DUPLICATE_SIZE', 'A size was listed twice.', undefined, 422);
 
-    const productCode = row.productCode ?? suggestProductCode(row.name);
-    await this.guardSku(() =>
+    await this.guardWrite(() =>
       this.prisma.$transaction(
         async (tx) => {
-          const existingSkus = await tx.productVariant.findMany({
-            where: { sku: { not: null } },
-            select: { sku: true },
-          });
-          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
-          await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
           for (const s of body.sizes) {
-            const colorCode = body.code ?? suggestColourCode(body.name);
-            const sku = s.sku
-              ? normalizeSku(s.sku)
-              : generateUniqueSku(autoSku(productCode, colorCode, s.size), used);
-            if (s.sku && used.has(sku))
-              throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-            used.add(sku);
             await tx.productVariant.create({
               data: {
                 productId: id,
                 color: body.name,
-                colorCode,
                 colorHex: body.hex,
                 colorHexEnd: body.hexEnd ?? null,
                 title: body.title ?? null,
                 size: s.size,
                 sizeNumber: s.sizeNumber ?? null,
-                sku,
               },
             });
           }
@@ -531,33 +449,19 @@ export class AdminProductsController {
       );
     }
     const first = variants[0]!;
-    const productCode = row.productCode ?? suggestProductCode(row.name);
-    const colorCode = first.colorCode ?? suggestColourCode(first.color ?? '');
-    await this.guardSku(() =>
+    await this.guardWrite(() =>
       this.prisma.$transaction(
         async (tx) => {
-          const existingSkus = await tx.productVariant.findMany({
-            where: { sku: { not: null } },
-            select: { sku: true },
-          });
-          const used = new Set(existingSkus.flatMap((x) => (x.sku ? [x.sku] : [])));
-          const sku = body.sku
-            ? normalizeSku(body.sku)
-            : generateUniqueSku(autoSku(productCode, colorCode, body.size), used);
-          if (body.sku && used.has(sku))
-            throw new BusinessError('SKU_TAKEN', `SKU ${sku} is already used.`, undefined, 409);
-          await tx.product.updateMany({ where: { id, productCode: null }, data: { productCode } });
           return tx.productVariant.create({
             data: {
               productId: id,
               color: first.color,
-              colorCode,
+              colorCode: first.colorCode,
               colorHex: first.colorHex,
               colorHexEnd: first.colorHexEnd,
               title: first.title,
               size: body.size,
               sizeNumber: body.sizeNumber ?? null,
-              sku,
             },
           });
         },
@@ -577,7 +481,7 @@ export class AdminProductsController {
     @Req() req: AdminRequest,
   ): Promise<AdminProductDetail> {
     const v = await this.variant(variantId);
-    await this.guardSku(() =>
+    await this.guardWrite(() =>
       this.prisma.productVariant.update({ where: { id: variantId }, data: body }),
     );
     await this.audit(req, 'variant.update', v.productId, { variantId, ...body });
@@ -618,7 +522,7 @@ export class AdminProductsController {
       else await tx.productImage.deleteMany({ where: { variantId } });
       await tx.productVariant.delete({ where: { id: variantId } });
     });
-    await this.audit(req, 'variant.remove', v.productId, { variantId, sku: v.sku });
+    await this.audit(req, 'variant.remove', v.productId, { variantId });
     return this.load(v.productId);
   }
 
@@ -796,21 +700,13 @@ export class AdminProductsController {
     }
   }
 
-  private async guardSku<T>(fn: () => Promise<T>): Promise<T> {
+  private async guardWrite<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new BusinessError(
-          'SKU_TAKEN',
-          'That SKU is already used by another size.',
-          undefined,
-          409,
-        );
-      }
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') {
         throw new BusinessError(
-          'SKU_CONCURRENT_WRITE',
+          'CONCURRENT_WRITE',
           'Another variant update happened at the same time. Retry this change.',
           undefined,
           409,

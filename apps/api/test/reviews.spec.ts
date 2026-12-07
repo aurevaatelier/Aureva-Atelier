@@ -839,7 +839,7 @@ describe('Product reviews', () => {
       },
     });
     const v = await ctx.prisma.productVariant.create({
-      data: { productId: second.id, size: 'M', color: 'Ivory', sku: 'GK-M' },
+      data: { productId: second.id, size: 'M', color: 'Ivory' },
     });
     await ctx.prisma.inventory.create({ data: { variantId: v.id, quantity: 5 } });
     const c = await deliveredCustomer('copy@example.com');

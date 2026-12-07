@@ -47,6 +47,26 @@ export class AccountController {
     return this.auth.changePassword(req.user.sub, body.currentPassword, body.newPassword);
   }
 
+  /** E-mails a new verification link to the account's own address (never one from the request). */
+  @Post('verify-email/resend')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(3), ttl: 60_000 } })
+  async resendVerification(@Req() req: UserRequest) {
+    await this.auth.sendVerification(req.user.sub);
+    return { ok: true };
+  }
+
+  /**
+   * Adds guest orders placed with the account's verified address (e.g. on another device since
+   * signing in). Idempotent; a no-op for unverified accounts.
+   */
+  @Post('orders/link-guest')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(10), ttl: 60_000 } })
+  linkGuestOrders(@Req() req: UserRequest) {
+    return this.auth.linkGuestOrders(req.user.sub);
+  }
+
   @Get('orders')
   async orders(@Req() req: UserRequest) {
     return { items: await this.checkout.listOrders(req.user.sub) };
@@ -55,8 +75,16 @@ export class AccountController {
   private async profile(id: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { id: true, email: true, name: true, phone: true, createdAt: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        phone: true,
+        createdAt: true,
+        emailVerifiedAt: true,
+      },
     });
-    return { ...u, createdAt: u.createdAt.toISOString() };
+    const { emailVerifiedAt, ...rest } = u;
+    return { ...rest, createdAt: u.createdAt.toISOString(), emailVerified: !!emailVerifiedAt };
   }
 }

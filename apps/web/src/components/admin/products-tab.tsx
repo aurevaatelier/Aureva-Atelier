@@ -21,11 +21,6 @@ import { useToast } from '@/components/ui/toast';
 import { ApiRequestError } from '@/lib/api';
 
 const msg = (e: unknown) => (e instanceof ApiRequestError ? e.message : 'Request failed');
-const suggestCode = (name: string) =>
-  (name.trim().split(/\s+/)[0] || '')
-    .replace(/[^A-Za-z0-9]/g, '')
-    .toUpperCase()
-    .slice(0, 24);
 const PAGE_SIZE = 20;
 
 /**
@@ -42,8 +37,6 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string>();
   const [newName, setNewName] = useState('');
-  const [newCode, setNewCode] = useState('');
-  const [codeEdited, setCodeEdited] = useState(false);
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<ProductFilters>({});
   const [page, setPage] = useState(1);
@@ -122,7 +115,6 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
         body: JSON.stringify({
           name: f.get('name'),
           categoryId: f.get('categoryId'),
-          productCode: newCode || undefined,
         }),
       });
       toast.success('Draft created');
@@ -193,19 +185,7 @@ export function ProductsTab({ call, token }: { call: Call; token: string }) {
             value={newName}
             onChange={(e) => {
               setNewName(e.target.value);
-              if (!codeEdited) setNewCode(suggestCode(e.target.value));
             }}
-            required
-          />
-          <Input
-            label="Product code"
-            name="productCode"
-            value={newCode}
-            onChange={(e) => {
-              setNewCode(e.target.value.toUpperCase());
-              setCodeEdited(true);
-            }}
-            hint="Suggested from the product name. Used as the stable SKU prefix."
             required
           />
           <label className="block">

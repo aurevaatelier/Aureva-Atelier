@@ -133,7 +133,7 @@ function Detail({ orderId }: { orderId: string }) {
               </h2>
               <ul className="divide-cocoa-100 divide-y">
                 {order.items.map((i, idx) => (
-                  <li key={`${i.sku}-${idx}`} className="flex gap-5 py-5">
+                  <li key={`${i.productId ?? 'item'}-${idx}`} className="flex gap-5 py-5">
                     <div className="bg-ivory-300 relative h-28 w-[84px] shrink-0 overflow-hidden">
                       {i.imageUrl && (
                         <Image

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatPrice } from '@/lib/cn';
 import { clientFetch, errorMessage } from '@/lib/client-api';
+import { LINKED_NOTICE, syncGuestOrders } from '@/lib/guest-orders';
 import {
   Callout,
   PAYMENT_LABEL,
@@ -32,6 +33,23 @@ function List() {
   const [data, setData] = useState<Paginated<OrderSummaryView> | null>(null);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
+  /** guest orders were just added to the account: say so, once */
+  const [linked, setLinked] = useState(0);
+  const [synced, setSynced] = useState(false);
+
+  // Before the first load, pick up guest orders placed with the verified address (e.g. on
+  // another device). The server decides from the session; failures never block the list.
+  useEffect(() => {
+    let live = true;
+    void syncGuestOrders().then((n) => {
+      if (!live) return;
+      setLinked(n);
+      setSynced(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const load = useCallback(async (p: number) => {
     setLoading(true);
@@ -48,13 +66,18 @@ function List() {
   }, []);
 
   useEffect(() => {
-    void load(page);
-  }, [load, page]);
+    if (synced) void load(page);
+  }, [load, page, synced]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <PageShell eyebrow="My account" title="My orders" back={{ href: '/account', label: 'Account' }}>
+      {linked > 0 && (
+        <div className="mb-6" role="status" data-testid="linked-notice">
+          <Callout>{LINKED_NOTICE}</Callout>
+        </div>
+      )}
       {error && (
         <div className="space-y-4">
           <Callout tone="error">{error}</Callout>

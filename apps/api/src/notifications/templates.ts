@@ -11,6 +11,7 @@ export type TemplateName =
   | 'refund_initiated'
   | 'refund_completed'
   | 'password_reset'
+  | 'email_verification'
   | 'review_invitation'
   | 'review_submitted'
   | 'review_published'
@@ -83,6 +84,12 @@ const COPY: Record<TemplateName, Copy> = {
     heading: 'Reset your password',
     lead: () =>
       'We received a request to reset the password for your account. Use the button below to choose a new one. This link can be used once and expires in one hour. If you did not ask for this, you can safely ignore this email.',
+  },
+  email_verification: {
+    subject: () => 'Confirm your Aureva Atelier email address',
+    heading: 'Confirm your email address',
+    lead: () =>
+      'Please confirm that this is your email address. Once confirmed, any orders you placed with this address without signing in will appear in your account. This link can be used once and expires in 24 hours. If you did not create an account, you can safely ignore this email.',
   },
   order_placed: {
     subject: (p) => `Thank you — order ${p.orderNumber} received`,
@@ -196,7 +203,12 @@ export function renderEmail(template: TemplateName, p: EmailPayload): Rendered {
   const link =
     p.ctaUrl ?? (p.trackingUrl && template === 'order_shipped' ? p.trackingUrl : p.orderUrl);
   const cta =
-    p.ctaLabel ?? (template === 'password_reset' ? 'Reset your password' : 'View your order');
+    p.ctaLabel ??
+    (template === 'password_reset'
+      ? 'Reset your password'
+      : template === 'email_verification'
+        ? 'Confirm email address'
+        : 'View your order');
   const html = `<!doctype html><html><body style="margin:0;background:#f6eee3;font-family:Georgia,'Times New Roman',serif">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fbf8f3;border:1px solid #e6dccd">

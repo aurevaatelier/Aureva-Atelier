@@ -80,7 +80,7 @@ describe('Review reminders', () => {
       },
     });
     const v = await ctx.prisma.productVariant.create({
-      data: { productId: p.id, size: 'M', color: 'Ivory', sku: `${p.slug}-m`.toUpperCase() },
+      data: { productId: p.id, size: 'M', color: 'Ivory' },
     });
     await ctx.prisma.inventory.create({ data: { variantId: v.id, quantity: 20 } });
     return { productId: p.id, variantId: v.id };

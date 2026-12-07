@@ -11,6 +11,7 @@ import {
   setCartToken,
   type AuthUser,
 } from '@/lib/client-api';
+import { rememberLinkedOrders } from '@/lib/guest-orders';
 
 interface AuthApi {
   user: AuthUser | null;
@@ -31,6 +32,8 @@ const AuthContext = createContext<AuthApi | null>(null);
 interface AuthResponse {
   user: AuthUser;
   tokens: AuthTokens;
+  /** guest orders the server linked to the account at this sign-in (verified e-mail only) */
+  linkedOrders?: number;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -48,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The guest bag token stays so the server can merge that bag into the account on the next
     // cart request; the cart provider drops it once the merge has happened.
     setAuth({ ...res.tokens, user: res.user });
+    rememberLinkedOrders(res.linkedOrders);
   }, []);
 
   const api = useMemo<AuthApi>(

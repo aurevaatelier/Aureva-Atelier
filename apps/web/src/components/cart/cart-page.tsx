@@ -62,7 +62,7 @@ export function CartPage() {
       <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_24rem] lg:gap-16">
         <ul className="divide-cocoa-100 border-cocoa-100 divide-y border-y">
           {cart.lines.map((l) => (
-            <li key={l.id} className="flex gap-4 py-6 sm:gap-6" data-line={l.sku}>
+            <li key={l.id} className="flex gap-4 py-6 sm:gap-6" data-line={l.variantId}>
               <Link
                 href={productHref(l.productSlug, l.colorSlug)}
                 className="bg-ivory-300 relative block aspect-[3/4] w-24 shrink-0 overflow-hidden sm:w-32"
@@ -82,7 +82,6 @@ export function CartPage() {
                       {l.colorName} · Size {l.size}
                       {l.sizeNumber !== null && ` (${l.sizeNumber})`}
                     </p>
-                    <p className="text-cocoa-300 text-xs">{l.sku}</p>
                   </div>
                   <p className="text-cocoa-600 shrink-0 text-right text-base">
                     {l.lineTotal === null ? '—' : formatPrice(l.lineTotal)}

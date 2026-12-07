@@ -82,8 +82,8 @@ export function OrderConfirmation({ orderNumber, token }: { orderNumber: string;
 
       <section className="border-cocoa-100 bg-ivory-50 mt-10 border p-6 sm:p-8">
         <ul className="divide-cocoa-100 divide-y">
-          {order.items.map((i) => (
-            <li key={i.sku} className="flex gap-4 py-4 first:pt-0">
+          {order.items.map((i, idx) => (
+            <li key={`${i.productId ?? 'item'}-${idx}`} className="flex gap-4 py-4 first:pt-0">
               <div className="bg-ivory-300 relative h-24 w-[4.5rem] shrink-0 overflow-hidden">
                 {i.imageUrl && (
                   <Image src={i.imageUrl} alt="" fill sizes="72px" className="object-cover" />

@@ -37,7 +37,7 @@ describe('Inventory: concurrency, reservations, restoration', () => {
         shippingAddressId: addr.id,
         reservationExpiresAt: new Date(Date.now() + 60_000),
         payments: { create: { provider: 'test', status: 'PENDING', amount: 200000 } },
-        items: { create: { variantId: fx.variants.S, productName: 'x', sku: 'TD-BLU-S', unitPrice: 200000, quantity: 1, lineTotal: 200000 } },
+        items: { create: { variantId: fx.variants.S, productName: 'x', sku: 'AA-test', unitPrice: 200000, quantity: 1, lineTotal: 200000 } },
       },
     });
   }

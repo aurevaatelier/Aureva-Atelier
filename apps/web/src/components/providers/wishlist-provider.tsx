@@ -27,7 +27,6 @@ export interface WishlistItem {
     color: string | null;
     title: string | null;
     priceOverride: number | null;
-    sku: string | null;
     available: number | null;
     active: boolean;
   }[];

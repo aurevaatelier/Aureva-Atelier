@@ -1,9 +1,8 @@
 'use client';
 
 import type { ApiError } from '@aureva/shared';
-import { ApiRequestError } from './api';
+import { apiBaseUrl, ApiRequestError } from './api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 const AUTH_KEY = 'aureva:auth';
 const CART_KEY = 'aureva:cart-token';
 
@@ -61,7 +60,7 @@ function refreshTokens(): Promise<boolean> {
     const auth = getAuth();
     if (!auth) return false;
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
+      const res = await fetch(`${apiBaseUrl()}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: auth.refreshToken }),
@@ -88,7 +87,7 @@ export async function clientFetch<T>(path: string, init: RequestInit = {}): Prom
   const send = () => {
     const auth = getAuth();
     const cart = getCartToken();
-    return fetch(`${API_URL}${path}`, {
+    return fetch(`${apiBaseUrl()}${path}`, {
       ...init,
       cache: 'no-store',
       headers: {

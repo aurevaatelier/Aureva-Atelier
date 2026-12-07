@@ -26,6 +26,7 @@ import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import type { MaybeAuthedRequest } from '../common/guards/optional-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { ZodBody, ZodQueryDoc } from '../common/swagger';
+import { GuestOrderLinkingService } from './guest-order-linking.service';
 import { OrdersService } from './orders.service';
 
 type UserRequest = Request & { user: JwtPayload };
@@ -43,7 +44,10 @@ const listQuery = z.object({
 @ApiTags('Orders')
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly linking: GuestOrderLinkingService,
+  ) {}
 
   @Get()
   @UseGuards(CustomerGuard)
@@ -54,7 +58,17 @@ export class OrdersController {
     @Req() req: UserRequest,
     @Query(new ZodValidationPipe(listQuery)) q: z.infer<typeof listQuery>,
   ) {
-    return this.orders.listForUser(req.user.sub, q.page, q.pageSize);
+    return this.listAndLink(req.user.sub, q.page, q.pageSize);
+  }
+
+  /**
+   * Order history retrieval also links: guest orders placed with the customer's verified address
+   * (on any device, any time ago) are added first, so they are in this very response. A linking
+   * failure never fails the listing.
+   */
+  private async listAndLink(userId: string, page: number, pageSize: number) {
+    await this.linking.linkForUser(userId, 'account').catch(() => 0);
+    return this.orders.listForUser(userId, page, pageSize);
   }
 
   /** Signed-in owner, or a guest with the `token` from their confirmation link. */

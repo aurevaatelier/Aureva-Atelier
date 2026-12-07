@@ -61,7 +61,7 @@ export function WishlistPage() {
     (v) => v.color === (color || null) && v.size === (size || null),
   );
   const available =
-    !!chosen?.active && !!chosen.sku && chosen.available !== null && chosen.available > 0;
+    !!chosen?.active && chosen.available !== null && chosen.available > 0;
   const price =
     selection && chosen
       ? (chosen.priceOverride ?? selection.product.salePrice ?? selection.product.regularPrice)
@@ -195,7 +195,7 @@ export function WishlistPage() {
                       onClick={() => openSelection(item)}
                       disabled={
                         !item.variants.some(
-                          (v) => v.active && v.sku && v.available !== null && v.available > 0,
+                          (v) => v.active && v.available !== null && v.available > 0,
                         )
                       }
                       className="border-cocoa-200 text-cocoa-600 hover:border-cocoa-500 mt-3 min-h-10 w-full border px-2 text-[10px] uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:mt-4 sm:min-h-11 sm:text-[11px]"
@@ -289,8 +289,7 @@ export function WishlistPage() {
                     );
                     const enabled =
                       !!option?.active &&
-                      !!option.sku &&
-                      option.available !== null &&
+                                      option.available !== null &&
                       option.available > 0;
                     return (
                       <button

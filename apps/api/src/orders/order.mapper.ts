@@ -65,7 +65,6 @@ export function toOrderDetail(o: OrderFull, windowDays: number, now = new Date()
       title: i.productName,
       colorName: i.color,
       size: i.size,
-      sku: i.sku,
       productId: i.variant?.productId ?? null,
       imageUrl: i.imageUrl,
       quantity: i.quantity,

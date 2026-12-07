@@ -87,7 +87,7 @@ export const SearchBox = memo(function SearchBox({
         value={text}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Search products, SKU, colour or size..."
+        placeholder="Search products, colour or size..."
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -543,11 +543,6 @@ export const ProductResults = memo(function ProductResults({
                       <span className="font-display text-cocoa-700 block truncate text-lg leading-snug">
                         {p.name}
                       </span>
-                      {p.productCode && (
-                        <span className="text-cocoa-300 block text-[11px] tracking-wide">
-                          {p.productCode}
-                        </span>
-                      )}
                     </span>
                   </span>
                 </td>

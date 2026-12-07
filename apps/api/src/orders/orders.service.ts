@@ -608,7 +608,6 @@ export class OrdersService {
       allowedTransitions: [...ORDER_TRANSITIONS[o.status as OrderStatus]],
       inventory: o.items.map((i) => ({
         variantId: i.variantId,
-        sku: i.sku,
         quantity: i.quantity,
         reservation: o.reservations.find((r) => r.variantId === i.variantId)?.status ?? null,
       })),

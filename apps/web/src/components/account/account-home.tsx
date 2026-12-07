@@ -2,13 +2,21 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { AccountProfile, AddressView, OrderSummaryView, Paginated } from '@aureva/shared';
+import type {
+  AccountProfile,
+  AddressView,
+  AuthConfig,
+  OrderSummaryView,
+  Paginated,
+} from '@aureva/shared';
 import { LoginForm } from '@/components/account/auth/auth-forms';
-import { StatusBadge, dateOnly } from '@/components/account/orders/order-ui';
+import { Callout, StatusBadge, dateOnly } from '@/components/account/orders/order-ui';
 import { useAuth } from '@/components/providers/auth-provider';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatPrice } from '@/lib/cn';
-import { clientFetch } from '@/lib/client-api';
+import { clientFetch, errorMessage } from '@/lib/client-api';
+import { LINKED_NOTICE, syncGuestOrders } from '@/lib/guest-orders';
 
 /** /account: the sign-in screen for guests, the profile overview for signed-in customers. */
 export function AccountHome() {
@@ -28,6 +36,7 @@ function Overview() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [address, setAddress] = useState<AddressView | null | undefined>(undefined);
   const [orders, setOrders] = useState<OrderSummaryView[] | null>(null);
+  const [linked, setLinked] = useState(0);
 
   useEffect(() => {
     void clientFetch<AccountProfile>('/account/me')
@@ -36,7 +45,11 @@ function Overview() {
     void clientFetch<{ items: AddressView[] }>('/addresses')
       .then((r) => setAddress(r.items.find((a) => a.isDefault) ?? r.items[0] ?? null))
       .catch(() => setAddress(null));
-    void clientFetch<Paginated<OrderSummaryView>>('/orders?pageSize=3')
+    void syncGuestOrders()
+      .then((n) => {
+        setLinked(n);
+        return clientFetch<Paginated<OrderSummaryView>>('/orders?pageSize=3');
+      })
       .then((r) => setOrders(r.items))
       .catch(() => setOrders([]));
   }, []);
@@ -47,6 +60,8 @@ function Overview() {
       <h1 className="mt-2 text-4xl sm:text-5xl">
         {profile ? `Hello, ${profile.name.split(' ')[0]}` : 'My profile'}
       </h1>
+
+      {profile && !profile.emailVerified && <VerifyEmailNotice email={profile.email} />}
 
       <div className="mt-10 grid gap-5 md:grid-cols-2">
         <div className="border-cocoa-100 border p-6">
@@ -118,6 +133,11 @@ function Overview() {
             View all orders
           </Link>
         </div>
+        {linked > 0 && (
+          <div className="mt-6" role="status" data-testid="linked-notice">
+            <Callout>{LINKED_NOTICE}</Callout>
+          </div>
+        )}
         {orders && orders.length === 0 && (
           <p className="text-cocoa-400 mt-6 text-sm">You haven’t placed any orders yet.</p>
         )}
@@ -147,6 +167,67 @@ function Overview() {
         </ul>
       </div>
     </section>
+  );
+}
+
+/**
+ * Unverified accounts: guest orders placed with this address appear only after the customer
+ * proves they read this inbox. The link always goes to the account's own address.
+ */
+function VerifyEmailNotice({ email }: { email: string }) {
+  const [cfg, setCfg] = useState<AuthConfig | null>(null);
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    void clientFetch<AuthConfig>('/auth/config')
+      .then(setCfg)
+      .catch(() => undefined);
+  }, []);
+
+  async function resend() {
+    setState('sending');
+    setError(undefined);
+    try {
+      await clientFetch('/account/verify-email/resend', { method: 'POST' });
+      setState('sent');
+    } catch (e) {
+      setError(errorMessage(e, 'We could not send the link. Please try again shortly.'));
+      setState('idle');
+    }
+  }
+
+  return (
+    <div
+      className="border-cocoa-100 bg-ivory-100 mt-8 flex flex-wrap items-center justify-between gap-4 border px-5 py-4"
+      data-testid="verify-email-notice"
+    >
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="text-cocoa-600 font-medium">Confirm your email address</p>
+        <p className="text-cocoa-400 mt-1">
+          {state === 'sent'
+            ? `We have sent a confirmation link to ${email}. It expires in 24 hours.`
+            : cfg && !cfg.emailVerification
+              ? 'Email confirmation will be available shortly. Orders you placed without signing in will appear here once your address is confirmed.'
+              : 'Confirm your address to see orders you placed without signing in, and to keep your account secure.'}
+        </p>
+        {error && (
+          <p role="alert" className="text-danger mt-2">
+            {error}
+          </p>
+        )}
+      </div>
+      {cfg?.emailVerification && state !== 'sent' && (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={state === 'sending'}
+          onClick={() => void resend()}
+        >
+          Send confirmation link
+        </Button>
+      )}
+    </div>
   );
 }
 

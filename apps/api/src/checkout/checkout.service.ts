@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { variantReference } from '../common/variant-reference';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { Address, Order, OrderItem, Payment } from '@prisma/client';
@@ -66,7 +67,6 @@ export function toOrderView(o: OrderFull): OrderView {
       title: i.productName,
       colorName: i.color,
       size: i.size,
-      sku: i.sku,
       imageUrl: i.imageUrl,
       quantity: i.quantity,
       unitPrice: i.unitPrice,
@@ -236,7 +236,7 @@ export class CheckoutService {
                 create: lines.map((l) => ({
                   variantId: l.variantId,
                   productName: l.title,
-                  sku: l.sku,
+                  sku: variantReference(l.variantId),
                   size: l.size,
                   color: l.colorName,
                   imageUrl: l.imageUrl,

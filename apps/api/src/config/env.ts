@@ -63,6 +63,40 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
+function parseCorsOrigins(value: string): string[] {
+  const entries = value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (entries.length === 0) {
+    throw new Error('CORS_ORIGINS must contain at least one explicit origin');
+  }
+
+  const origins = new Set<string>();
+  for (const origin of entries) {
+    if (origin.includes('*')) {
+      throw new Error('CORS origins must not contain wildcards');
+    }
+    try {
+      const parsed = new URL(origin);
+      if (
+        !['http:', 'https:'].includes(parsed.protocol) ||
+        parsed.origin !== origin ||
+        parsed.username ||
+        parsed.password
+      ) {
+        throw new Error();
+      }
+      origins.add(parsed.origin);
+    } catch {
+      throw new Error(
+        'CORS_ORIGINS must be comma-separated HTTP(S) origins without paths or credentials',
+      );
+    }
+  }
+  return [...origins];
+}
+
 /** Values that must never reach production: templates, examples and test fixtures. */
 const PLACEHOLDER = /change-?me|placeholder|example|secret-?here|your[-_]|test-|e2e-|dummy|xxxx/i;
 
@@ -93,9 +127,7 @@ export function productionProblems(env: Env): string[] {
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
   }
-  const origins = env.CORS_ORIGINS.split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const origins = parseCorsOrigins(env.CORS_ORIGINS);
   if (origins.length === 0) problems.push('CORS_ORIGINS must list the storefront origin(s)');
   for (const o of origins) {
     if (o === '*' || o.includes('*')) problems.push('CORS_ORIGINS must not contain wildcards');
@@ -122,6 +154,28 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   const input = { ...raw };
   if (input.API_PORT === undefined && input.PORT !== undefined) input.API_PORT = input.PORT;
 
+  // CORS_ORIGIN is the singular legacy spelling used by existing local/tunnel setups. Prefer the
+  // canonical CORS_ORIGINS when set, and fail if both spellings disagree.
+  const configuredOrigins = input.CORS_ORIGINS;
+  const legacyOrigins = input.CORS_ORIGIN;
+  const normalizeList = (value: string) =>
+    value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+      .join(',');
+  if (
+    typeof configuredOrigins === 'string' &&
+    typeof legacyOrigins === 'string' &&
+    normalizeList(configuredOrigins) !== normalizeList(legacyOrigins)
+  ) {
+    throw new Error('CORS_ORIGIN and CORS_ORIGINS contain conflicting origin lists');
+  }
+  if (configuredOrigins === undefined && typeof legacyOrigins === 'string') {
+    input.CORS_ORIGINS = legacyOrigins;
+  }
+  delete input.CORS_ORIGIN;
+
   const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -129,13 +183,17 @@ export function validateEnv(raw: Record<string, unknown>): Env {
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
-  if (parsed.data.NODE_ENV === 'production') {
-    const problems = productionProblems(parsed.data);
+  const validated = {
+    ...parsed.data,
+    CORS_ORIGINS: parseCorsOrigins(parsed.data.CORS_ORIGINS).join(','),
+  };
+  if (validated.NODE_ENV === 'production') {
+    const problems = productionProblems(validated);
     if (problems.length) {
       throw new Error(
         `Unsafe production configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
       );
     }
   }
-  return parsed.data;
+  return validated;
 }

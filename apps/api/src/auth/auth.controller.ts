@@ -6,6 +6,7 @@ import {
   loginSchema,
   refreshSchema,
   registerSchema,
+  verifyEmailSchema,
   type LoginInput,
   type RegisterInput,
 } from '@aureva/shared';
@@ -79,5 +80,16 @@ export class AuthController {
   ) {
     await this.auth.resetPassword(body.token, body.password);
     return { ok: true };
+  }
+
+  /**
+   * Opens an e-mail verification link (signed in or not - the token identifies the account), then
+   * links that address's guest orders to the account.
+   */
+  @Post('verify-email')
+  @HttpCode(200)
+  @Throttle({ default: { limit: rl(10), ttl: 60_000 } })
+  verifyEmail(@Body(new ZodValidationPipe(verifyEmailSchema)) body: { token: string }) {
+    return this.auth.verifyEmail(body.token);
   }
 }

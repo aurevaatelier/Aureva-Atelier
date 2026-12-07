@@ -60,8 +60,7 @@ export function purchaseIssue(
 ): { code: CartIssueCode; message: string } | null {
   const { active, unitPrice, available } = variantFacts(v);
   const issue = (code: CartIssueCode, message = ISSUE_MESSAGE[code]) => ({ code, message });
-  // A variant with no SKU has not been finished in the admin yet.
-  if (!active || !v.sku) return issue('UNAVAILABLE');
+  if (!active) return issue('UNAVAILABLE');
   if (unitPrice === null) return issue('PRICE_UNSET');
   if (available === null) return issue('STOCK_UNCONFIRMED');
   if (available === 0) return issue('OUT_OF_STOCK');
@@ -311,7 +310,6 @@ export class CartService {
       return {
         id: item.id,
         variantId: v.id,
-        sku: v.sku ?? '',
         productSlug: v.product.slug,
         productName: v.product.name,
         title: v.title ?? v.product.name,

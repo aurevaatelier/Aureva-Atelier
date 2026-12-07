@@ -50,7 +50,7 @@ function prismaClient() {
 async function secondProduct(): Promise<string> {
   const prisma = prismaClient();
   try {
-    const existing = await prisma.productVariant.findFirst({ where: { sku: 'E2E-GK-M' } });
+    const existing = await prisma.productVariant.findFirst({ where: { color: 'Ivory', product: { slug: 'e2e-garden-kurta' } } });
     if (existing) return existing.id;
     const dress = await prisma.product.findUniqueOrThrow({
       where: { slug: 'test-dress' },
@@ -69,7 +69,7 @@ async function secondProduct(): Promise<string> {
       },
     });
     const v = await prisma.productVariant.create({
-      data: { productId: p.id, size: 'L', color: 'Ivory', sku: 'E2E-GK-M' },
+      data: { productId: p.id, size: 'L', color: 'Ivory' },
     });
     await prisma.inventory.create({ data: { variantId: v.id, quantity: 10 } });
     return v.id;

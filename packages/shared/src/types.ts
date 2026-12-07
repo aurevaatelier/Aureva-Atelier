@@ -38,7 +38,6 @@ export interface SizeOption {
   /** false = this colour is not made in this size (disabled in the UI) */
   offered: boolean;
   variantId: string | null;
-  sku: string | null;
   stock: StockStatus;
   /** Units available. null when stock has not been set. */
   available: number | null;
@@ -192,7 +191,6 @@ export type CartIssueCode =
 export interface CartLineView {
   id: string;
   variantId: string;
-  sku: string;
   productSlug: string;
   productName: string;
   /** Colourway display name */
@@ -284,7 +282,6 @@ export interface OrderView {
     title: string;
     colorName: string | null;
     size: string | null;
-    sku: string;
     /** the product this line was (null if it has since been removed from the catalogue) */
     productId?: string | null;
     imageUrl: string | null;
@@ -306,7 +303,6 @@ export interface OrderView {
 
 export interface AdminVariantRow {
   id: string;
-  sku: string | null;
   color: string | null;
   title: string | null;
   size: string | null;
@@ -328,7 +324,6 @@ export interface AdminProduct {
 
 /** A row of the admin product list (the original fields plus what the list displays). */
 export interface AdminProductListItem extends AdminProduct {
-  productCode: string | null;
   imageUrl: string | null;
   category: { id: string; name: string } | null;
   collections: { id: string; name: string }[];
@@ -357,8 +352,6 @@ export interface AdminImage {
 
 export interface AdminVariantFull {
   id: string;
-  sku: string | null;
-  colorCode: string | null;
   priceOverride: number | null;
   size: string | null;
   sizeNumber: number | null;
@@ -374,7 +367,6 @@ export interface AdminColour {
   title: string | null;
   hex: string | null;
   hexEnd: string | null;
-  code: string | null;
   variants: AdminVariantFull[];
   images: AdminImage[];
 }
@@ -383,7 +375,6 @@ export interface AdminProductDetail {
   id: string;
   slug: string;
   name: string;
-  productCode: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   isFeatured: boolean;
   categoryId: string;
@@ -405,7 +396,7 @@ export interface AdminProductDetail {
   colours: AdminColour[];
   /** What is still missing before this product may be published (empty = ready) */
   missing: string[];
-  /** Not required to publish, but needed before it can be bought (price, fabric, SKUs, stock) */
+  /** Not required to publish, but needed before it can be bought (price, fabric, stock) */
   recommended: string[];
 }
 
@@ -522,7 +513,6 @@ export interface AdminOrderDetail extends OrderDetailView {
   allowedTransitions: string[];
   inventory: {
     variantId: string | null;
-    sku: string;
     quantity: number;
     reservation: string | null;
   }[];
@@ -549,9 +539,19 @@ export interface AccountProfile {
   name: string;
   phone: string | null;
   createdAt: string;
+  /** true once the customer has proved they control `email` (via an e-mailed link) */
+  emailVerified: boolean;
 }
 
 export interface AuthConfig {
   /** false when no e-mail provider is configured: reset links cannot be delivered. */
   passwordResetEmail: boolean;
+  /** false when no e-mail provider is configured: verification links cannot be delivered. */
+  emailVerification: boolean;
+}
+
+/** Result of verifying an e-mail address or of an explicit guest-order sync. */
+export interface GuestOrderLinkResult {
+  /** guest orders placed with this (verified) address that were just added to the account */
+  linkedOrders: number;
 }

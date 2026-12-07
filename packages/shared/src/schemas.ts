@@ -105,6 +105,8 @@ export const resetPasswordSchema = z.object({
   token: z.string().min(20).max(200),
   password: passwordSchema,
 });
+/** The token from an e-mail verification link. */
+export const verifyEmailSchema = z.object({ token: z.string().min(20).max(200) });
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password'),
   newPassword: passwordSchema,
@@ -297,26 +299,11 @@ const optText = (max: number) =>
     .nullable();
 
 export const SIZE_CODES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
-const skuSchema = z
-  .string()
-  .trim()
-  .min(2, 'SKU is too short')
-  .max(64)
-  .regex(/^[A-Za-z0-9-]+$/, 'SKU may contain letters, numbers and hyphens only')
-  .transform((value) => value.toUpperCase());
-const codeSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(24)
-  .regex(/^[A-Za-z0-9]+$/, 'Use letters and numbers only')
-  .transform((value) => value.toUpperCase());
 const hexSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a #RRGGBB colour');
 
 export const adminProductCreateSchema = z.object({
   name: z.string().trim().min(2).max(120),
   categoryId: z.string().min(1),
-  productCode: codeSchema.optional(),
 });
 
 export const adminProductUpdateSchema = z
@@ -351,15 +338,12 @@ export type AdminProductUpdateInput = z.infer<typeof adminProductUpdateSchema>;
 const sizeRow = z.object({
   size: z.enum(SIZE_CODES),
   sizeNumber: z.number().int().min(1).max(200).nullable().optional(),
-  sku: skuSchema.nullable().optional(),
 });
 export const adminBulkVariantsSchema = z.object({
-  productCode: codeSchema,
   colours: z
     .array(
       z.object({
         name: z.string().trim().min(2).max(60),
-        code: codeSchema,
         hex: hexSchema,
       }),
     )
@@ -370,11 +354,8 @@ export const adminBulkVariantsSchema = z.object({
     .array(
       z.object({
         color: z.string().trim().min(2).max(60),
-        colorCode: codeSchema,
         hex: hexSchema,
         size: z.enum(SIZE_CODES),
-        skuMode: z.enum(['AUTO', 'CUSTOM']).default('AUTO'),
-        sku: skuSchema.optional(),
         pricePaise: z.number().int().min(0).max(100_000_000).nullable().optional(),
         quantity: z.number().int().min(0).max(1_000_000).default(0),
         isActive: z.boolean().default(true),
@@ -385,7 +366,6 @@ export const adminBulkVariantsSchema = z.object({
 });
 export const adminColourCreateSchema = z.object({
   name: z.string().trim().min(2).max(60),
-  code: codeSchema.optional(),
   hex: hexSchema,
   hexEnd: hexSchema.nullable().optional(),
   title: z.string().trim().min(2).max(160).nullable().optional(),
@@ -402,7 +382,6 @@ export const adminColourUpdateSchema = z
 export const adminSizeAddSchema = sizeRow;
 export const adminVariantUpdateSchema = z
   .object({
-    sku: skuSchema.nullable(),
     priceOverride: z.number().int().min(0).max(100_000_000).nullable(),
     sizeNumber: z.number().int().min(1).max(200).nullable(),
     isActive: z.boolean(),
@@ -420,7 +399,7 @@ export const adminCollectionUpdateSchema = z
   .partial();
 /**
  * Admin product list: search plus filters, paginated on the server. Search is split into words;
- * every word must match (partially, case-insensitively) the name, product code, SKU, category,
+ * every word must match (partially, case-insensitively) the name, category,
  * collection, colour or size.
  */
 export const adminProductListQuerySchema = z.object({

@@ -443,7 +443,7 @@ export function ProductEditor({
       </Card>
 
       {/* Colours */}
-      <Card title="Colours, sizes, SKUs and stock">
+      <Card title="Colours, sizes and stock">
         <div className="space-y-10">
           {d.colours.map((c) => (
             <ColourBlock
@@ -737,10 +737,8 @@ function VariantRow({
   reload: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [sku, setSku] = useState(v.sku ?? '');
   const [qty, setQty] = useState(v.quantity === null ? '' : String(v.quantity));
   const [price, setPrice] = useState(paiseToRupees(v.priceOverride));
-  const skuDirty = sku.trim() !== (v.sku ?? '');
   const qtyDirty = qty !== (v.quantity === null ? '' : String(v.quantity));
   const priceDirty = price !== paiseToRupees(v.priceOverride);
 
@@ -770,32 +768,6 @@ function VariantRow({
         {v.size}
         {!v.isActive && <span className="text-cocoa-300 ml-2 text-xs">inactive</span>}
       </p>
-      <label className="mt-2 block">
-        <span className="text-cocoa-300 text-[10px] uppercase">SKU</span>
-        <div className="mt-1 flex gap-2">
-          <input
-            aria-label={`SKU for ${v.size}`}
-            value={sku}
-            onChange={(e) => setSku(e.target.value)}
-            placeholder="Not set"
-            className={inputCls}
-          />
-          <button
-            type="button"
-            disabled={!skuDirty || busy}
-            onClick={() =>
-              act(
-                () => call(`/admin/variants/${v.id}`, json('PATCH', { sku: sku.trim() || null })),
-                'SKU saved',
-              )
-            }
-            className="bg-cocoa-500 text-ivory-50 h-10 px-3 text-xs disabled:opacity-40"
-          >
-            Set
-          </button>
-          <button type="button" disabled={!sku} onClick={() => void navigator.clipboard.writeText(sku)} className="text-cocoa-400 px-2 text-xs underline disabled:opacity-40">Copy</button>
-        </div>
-      </label>
       <label className="mt-2 block">
         <span className="text-cocoa-300 text-[10px] uppercase">Selling price (₹)</span>
         <div className="mt-1 flex gap-2">
@@ -962,15 +934,13 @@ function AddColour({ onAdd }: { onAdd: (body: unknown) => Promise<void> }) {
   const [name, setName] = useState('');
   const [hex, setHex] = useState('#cccccc');
   const [sizes, setSizes] = useState<string[]>(['S', 'M', 'L']);
-  const [code, setCode] = useState('');
   return (
     <form
       className="border-cocoa-100 border border-dashed p-5"
       onSubmit={(e) => {
         e.preventDefault();
-        const suggested = ({ 'powder blue': 'PB', 'dark blue': 'DB', 'light blue': 'LB', pink: 'PK', yellow: 'YL', 'lemon yellow': 'LY', white: 'WH', black: 'BK', red: 'RD', green: 'GR', beige: 'BG', maroon: 'MR', lavender: 'LV' } as Record<string, string>)[name.trim().toLowerCase()] ?? name.replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase();
-        void onAdd({ name, code: code || suggested, hex: hex.toUpperCase(), sizes: sizes.map((size) => ({ size })) }).then(
-          () => { setName(''); setCode(''); },
+        void onAdd({ name, hex: hex.toUpperCase(), sizes: sizes.map((size) => ({ size })) }).then(
+          () => setName(''),
         );
       }}
     >
@@ -980,8 +950,7 @@ function AddColour({ onAdd }: { onAdd: (body: unknown) => Promise<void> }) {
           <Input label="Colour name" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="w-32">
-          <Input label="Colour code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Auto" />
-        </div>
+          </div>
         <label className="block">
           <Label>Swatch</Label>
           <input
@@ -1016,22 +985,16 @@ function AddColour({ onAdd }: { onAdd: (body: unknown) => Promise<void> }) {
           Add colour
         </Button>
       </div>
-      <p className="text-cocoa-300 mt-2 text-xs">
-        SKUs are generated automatically. Enter stock in variant management.
-      </p>
+      <p className="text-cocoa-300 mt-2 text-xs">Enter stock in variant management.</p>
     </form>
   );
 }
 
-type DraftColour = { name: string; code: string; hex: string };
-type DraftVariant = { mode: 'AUTO' | 'CUSTOM'; sku: string; price: string; stock: string; active: boolean };
-const DEFAULT_CODES: Record<string, string> = { 'powder blue': 'PB', 'dark blue': 'DB', 'light blue': 'LB', pink: 'PK', yellow: 'YL', 'lemon yellow': 'LY', white: 'WH', black: 'BK', red: 'RD', green: 'GR', beige: 'BG', maroon: 'MR', lavender: 'LV' };
-const productCodeFor = (name: string) => name.trim().split(/\s+/)[0]!.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 24);
-const colourCodeFor = (name: string) => DEFAULT_CODES[name.trim().toLowerCase()] ?? name.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 8);
+type DraftColour = { name: string; hex: string };
+type DraftVariant = { price: string; stock: string; active: boolean };
 
 function BulkVariantBuilder({ product, onAdd }: { product: AdminProductDetail; onAdd: (body: unknown) => Promise<void> }) {
-  const [code, setCode] = useState(product.productCode ?? productCodeFor(product.name));
-  const [colours, setColours] = useState<DraftColour[]>([{ name: 'Powder Blue', code: 'PB', hex: '#A8C8DC' }]);
+  const [colours, setColours] = useState<DraftColour[]>([{ name: 'Powder Blue', hex: '#A8C8DC' }]);
   const [sizes, setSizes] = useState<string[]>(['S', 'M', 'L']);
   const [drafts, setDrafts] = useState<Record<string, DraftVariant>>({});
   const [bulkPrice, setBulkPrice] = useState('');
@@ -1039,35 +1002,32 @@ function BulkVariantBuilder({ product, onAdd }: { product: AdminProductDetail; o
   const [removed, setRemoved] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const selected = colours.filter((c) => c.name.trim() && c.code.trim());
+  const selected = colours.filter((c) => c.name.trim());
   const combos = selected.flatMap((c) => sizes.map((size) => ({ colour: c, size, key: `${c.name.toLowerCase()}|${size}` })));
   const exists = (name: string, size: string) => product.colours.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.variants.some((v) => v.size === size));
   const editable = combos.filter((x) => !exists(x.colour.name, x.size) && !removed.includes(x.key));
-  const draft = (key: string): DraftVariant => drafts[key] ?? { mode: 'AUTO', sku: '', price: '', stock: '0', active: true };
+  const draft = (key: string): DraftVariant => drafts[key] ?? { price: '', stock: '0', active: true };
   const update = (key: string, value: Partial<DraftVariant>) => setDrafts((old) => ({ ...old, [key]: { ...draft(key), ...value } }));
-  const generated = (c: DraftColour, size: string) => `AUR-${code.trim().toUpperCase()}-${c.code.trim().toUpperCase()}-${size}`;
   const applyBulk = () => {
     const price = bulkPrice.trim();
     setDrafts((old) => {
       const next = { ...old };
-      for (const item of editable) next[item.key] = { ...(next[item.key] ?? { mode: 'AUTO', sku: '', price: '', stock: '0', active: true }), ...(price !== '' ? { price } : {}), stock: bulkStock };
+      for (const item of editable) next[item.key] = { ...(next[item.key] ?? { price: '', stock: '0', active: true }), ...(price !== '' ? { price } : {}), stock: bulkStock };
       return next;
     });
   };
   async function save() {
     setError('');
-    if (!/^[A-Z0-9]{1,24}$/.test(code.trim().toUpperCase())) return setError('Product code may contain letters and numbers only.');
     if (editable.length === 0) return setError('Select at least one new colour and size combination.');
     const variants = editable.map(({ colour, size, key }) => {
       const value = draft(key);
       const pricePaise = value.price.trim() ? rupeesToPaise(value.price) : null;
-      return { color: colour.name.trim(), colorCode: colour.code.trim().toUpperCase(), hex: colour.hex, size, skuMode: value.mode, ...(value.mode === 'CUSTOM' ? { sku: value.sku } : {}), pricePaise: typeof pricePaise === 'number' ? pricePaise : null, priceInvalid: pricePaise === 'invalid', quantity: Number(value.stock || 0), isActive: value.active };
+      return { color: colour.name.trim(), hex: colour.hex, size, pricePaise: typeof pricePaise === 'number' ? pricePaise : null, priceInvalid: pricePaise === 'invalid', quantity: Number(value.stock || 0), isActive: value.active };
     });
-    if (variants.some((v) => v.skuMode === 'CUSTOM' && !v.sku?.trim())) return setError('Enter an SKU for every custom SKU variant.');
     if (variants.some((v) => v.priceInvalid)) return setError('Enter a valid selling price.');
     setSaving(true);
     try {
-      await onAdd({ productCode: code.trim().toUpperCase(), colours: selected.map((c) => ({ name: c.name.trim(), code: c.code.trim().toUpperCase(), hex: c.hex.toUpperCase() })), sizes, variants: variants.map(({ priceInvalid: _invalid, ...v }) => v) });
+      await onAdd({ colours: selected.map((c) => ({ name: c.name.trim(), hex: c.hex.toUpperCase() })), sizes, variants: variants.map(({ priceInvalid: _invalid, ...v }) => v) });
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create variants.'); }
     finally { setSaving(false); }
@@ -1075,26 +1035,24 @@ function BulkVariantBuilder({ product, onAdd }: { product: AdminProductDetail; o
   return (
     <section className="border-cocoa-100 border p-5" aria-label="Bulk variant generation">
       <h4 className="font-display text-2xl">Generate variants</h4>
-      <p className="text-cocoa-300 mt-1 text-xs">Choose colours and sizes. SKUs preview as you edit; custom entries stay unchanged when other fields change.</p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-[12rem_1fr]">
-        <Input label="Product code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+      <p className="text-cocoa-300 mt-1 text-xs">Choose colours and sizes, then set price and stock for each combination.</p>
+      <div className="mt-4">
         <div>
           <Label>Sizes</Label>
           <div className="flex flex-wrap gap-4 pt-3">{SIZE_CODES.map((size) => <label key={size} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={sizes.includes(size)} onChange={(e) => setSizes(e.target.checked ? [...sizes, size] : sizes.filter((x) => x !== size))} />{size}</label>)}</div>
         </div>
       </div>
-      <div className="mt-4 space-y-3">{colours.map((c, i) => <div key={i} className="grid gap-3 sm:grid-cols-[1fr_8rem_5rem_auto]">
-        <Input label="Colour" value={c.name} onChange={(e) => setColours(colours.map((x, n) => n === i ? { ...x, name: e.target.value, code: x.code === colourCodeFor(x.name) ? colourCodeFor(e.target.value) : x.code } : x))} />
-        <Input label="Colour code" value={c.code} onChange={(e) => setColours(colours.map((x, n) => n === i ? { ...x, code: e.target.value.toUpperCase() } : x))} />
+      <div className="mt-4 space-y-3">{colours.map((c, i) => <div key={i} className="grid gap-3 sm:grid-cols-[1fr_5rem_auto]">
+        <Input label="Colour" value={c.name} onChange={(e) => setColours(colours.map((x, n) => n === i ? { ...x, name: e.target.value } : x))} />
         <label className="block"><Label>Swatch</Label><input type="color" value={c.hex} onChange={(e) => setColours(colours.map((x, n) => n === i ? { ...x, hex: e.target.value } : x))} className="border-cocoa-100 h-12 w-full border" /></label>
         <button type="button" disabled={colours.length === 1} onClick={() => setColours(colours.filter((_, n) => n !== i))} className="self-end pb-3 text-xs underline disabled:opacity-40">Remove colour</button>
       </div>)}</div>
-      <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={() => setColours([...colours, { name: '', code: '', hex: '#CCCCCC' }])}>Add colour</Button>
+      <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={() => setColours([...colours, { name: '', hex: '#CCCCCC' }])}>Add colour</Button>
       <div className="border-cocoa-100 mt-6 border p-4">
         <h5 className="text-sm font-medium">Bulk price and stock</h5>
         <div className="mt-3 flex flex-wrap items-end gap-3"><div className="w-40"><Input label="Selling price (₹)" value={bulkPrice} onChange={(e) => setBulkPrice(e.target.value)} placeholder="Leave unchanged" /></div><div className="w-32"><Input label="Stock quantity" inputMode="numeric" value={bulkStock} onChange={(e) => setBulkStock(e.target.value)} /></div><Button type="button" size="sm" variant="secondary" onClick={applyBulk}>Apply to all rows</Button></div>
       </div>
-      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-xs"><thead><tr className="text-cocoa-300 border-b"><th className="py-2">Colour / size</th><th>SKU</th><th>Price ₹</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>{editable.map(({ colour, size, key }) => { const value = draft(key); const base = generated(colour, size); return <tr key={key} className="border-b border-cocoa-100"><td className="py-3">{colour.name} · {size}</td><td><div className="flex items-center gap-2"><select aria-label={`SKU mode for ${colour.name} ${size}`} value={value.mode} onChange={(e) => update(key, { mode: e.target.value as DraftVariant['mode'] })} className={inputCls}><option value="AUTO">Auto</option><option value="CUSTOM">Custom</option></select><input aria-label={`SKU for ${colour.name} ${size}`} value={value.mode === 'AUTO' ? base : value.sku} readOnly={value.mode === 'AUTO'} onChange={(e) => update(key, { sku: e.target.value })} className={inputCls} /><button type="button" title="Copy SKU" onClick={() => void navigator.clipboard.writeText(value.mode === 'AUTO' ? base : value.sku)} className="underline">Copy</button><button type="button" title="Regenerate SKU" onClick={() => update(key, { mode: 'AUTO', sku: '' })} className="underline">↻</button></div></td><td><input aria-label={`Price for ${colour.name} ${size}`} value={value.price} onChange={(e) => update(key, { price: e.target.value })} className={inputCls} /></td><td><input aria-label={`Stock for ${colour.name} ${size}`} type="number" min="0" value={value.stock} onChange={(e) => update(key, { stock: e.target.value })} className={inputCls} /></td><td><input aria-label={`Active for ${colour.name} ${size}`} type="checkbox" checked={value.active} onChange={(e) => update(key, { active: e.target.checked })} /></td><td><button type="button" onClick={() => setRemoved([...removed, key])} className="text-danger underline">Remove</button></td></tr>; })}</tbody></table></div>
+      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs"><thead><tr className="text-cocoa-300 border-b"><th className="py-2">Colour / size</th><th>Price ₹</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>{editable.map(({ colour, size, key }) => { const value = draft(key); return <tr key={key} className="border-b border-cocoa-100"><td className="py-3">{colour.name} · {size}</td><td><input aria-label={`Price for ${colour.name} ${size}`} value={value.price} onChange={(e) => update(key, { price: e.target.value })} className={inputCls} /></td><td><input aria-label={`Stock for ${colour.name} ${size}`} type="number" min="0" value={value.stock} onChange={(e) => update(key, { stock: e.target.value })} className={inputCls} /></td><td><input aria-label={`Active for ${colour.name} ${size}`} type="checkbox" checked={value.active} onChange={(e) => update(key, { active: e.target.checked })} /></td><td><button type="button" onClick={() => setRemoved([...removed, key])} className="text-danger underline">Remove</button></td></tr>; })}</tbody></table></div>
       {error && <p role="alert" className="text-danger mt-3 text-sm">{error}</p>}
       <div className="mt-4 flex items-center gap-3"><Button type="button" disabled={saving || editable.length === 0} loading={saving} onClick={() => void save()}>Create {editable.length} variants</Button><span className="text-cocoa-300 text-xs">{editable.length} new combinations</span></div>
     </section>

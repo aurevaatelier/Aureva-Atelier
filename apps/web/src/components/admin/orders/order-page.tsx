@@ -125,11 +125,10 @@ function Detail({ call, orderId }: { call: AdminCall; orderId: string }) {
               {order.items.map((i, idx) => {
                 const inv = order.inventory[idx];
                 return (
-                  <li key={`${i.sku}-${idx}`} className="flex justify-between gap-4 py-4">
+                  <li key={`${i.productId ?? 'item'}-${idx}`} className="flex justify-between gap-4 py-4">
                     <div>
                       <p className="text-cocoa-600 font-medium">{i.title}</p>
                       <p className="text-cocoa-300 text-xs">
-                        SKU {i.sku} ·{' '}
                         {[i.colorName, i.size && `Size ${i.size}`].filter(Boolean).join(' · ')} ·{' '}
                         {i.quantity} × {formatPrice(i.unitPrice)}
                       </p>

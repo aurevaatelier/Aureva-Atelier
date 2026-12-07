@@ -47,7 +47,7 @@ test.beforeAll(async () => {
       name: string,
       slug: string,
       status: 'ACTIVE' | 'DRAFT',
-      variants: { sku: string; color: string; size: string; qty: number }[],
+      variants: { color: string; size: string; qty: number }[],
       extra: object = {},
     ) =>
       prisma.product.create({
@@ -60,7 +60,6 @@ test.beforeAll(async () => {
           ...(image && { images: { create: { url: image, isPrimary: true } } }),
           variants: {
             create: variants.map((v) => ({
-              sku: v.sku,
               color: v.color,
               size: v.size,
               inventory: { create: { quantity: v.qty } },
@@ -74,20 +73,20 @@ test.beforeAll(async () => {
       'gulmohar',
       'ACTIVE',
       [
-        { sku: 'AUR-GLM-IV-M', color: 'Ivory', size: 'M', qty: 6 },
-        { sku: 'AUR-GLM-IV-XXL', color: 'Ivory', size: 'XXL', qty: 2 },
+        { color: 'Ivory', size: 'M', qty: 6 },
+        { color: 'Ivory', size: 'XXL', qty: 2 },
       ],
-      { productCode: 'GLM', collections: { connect: { id: festive.id } } },
+      { collections: { connect: { id: festive.id } } },
     );
     await piece('Saffron Anarkali', 'saffron', 'DRAFT', [
-      { sku: 'AUR-SAF-OC-S', color: 'Ochre', size: 'S', qty: 0 },
+      { color: 'Ochre', size: 'S', qty: 0 },
     ]);
     for (let i = 0; i < BULK; i++) {
       await piece(
         `Atelier Piece ${String(i).padStart(2, '0')}`,
         `bulk-${i}`,
         i % 3 ? 'ACTIVE' : 'DRAFT',
-        [{ sku: `AUR-BLK${i}-RS-L`, color: 'Rose', size: 'L', qty: i % 4 ? 3 + i : 0 }],
+        [{ color: 'Rose', size: 'L', qty: i % 4 ? 3 + i : 0 }],
       );
     }
   } finally {
@@ -124,7 +123,7 @@ test('desktop: full-width search, live results, filters, empty state and editing
   expect(input.width).toBeGreaterThan(900);
   await expect(search(page)).toHaveAttribute(
     'placeholder',
-    'Search products, SKU, colour or size...',
+    'Search products, colour or size...',
   );
   await expect(tab(page, /^All Products/)).toContainText(String(total));
   await expect(page.getByText(`Showing 1–20 of ${total}`)).toBeVisible();
@@ -147,9 +146,9 @@ test('desktop: full-width search, live results, filters, empty state and editing
   expect(requests).toHaveLength(1);
   expect(requests[0]).toContain('page=1'); // a new search starts on page 1
 
-  // Partial SKU, colour and size, case-insensitive; Escape/clear icon empties the box.
+  // Name, colour and size, case-insensitive; Escape/clear icon empties the box.
   for (const [q, name] of [
-    ['glm-iv', 'Gulmohar Kurta'],
+    ['gulmohar ivory', 'Gulmohar Kurta'],
     ['OCHRE', 'Saffron Anarkali'],
     ['xxl', 'Gulmohar Kurta'],
   ]) {
@@ -175,7 +174,7 @@ test('desktop: full-width search, live results, filters, empty state and editing
   await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('2');
   await expect(page.getByText(`Showing 1–20 of ${BULK / 3}`)).toBeVisible(); // draft roses
   await search(page).fill('piece 0');
-  // "piece" AND "0" (name or SKU): pieces 00, 03, 06, 09 and 30
+  // "piece" AND "0" (name): pieces 00, 03, 06, 09 and 30
   await expect(rows(page)).toHaveCount(5);
   for (const r of await rows(page).all()) await expect(r).toContainText('Draft');
 

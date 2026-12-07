@@ -6,7 +6,7 @@ schemas.
 
 ## Implemented features
 
-- Product catalogue, collections, search, product variants, SKU management, and inventory.
+- Product catalogue, collections, search, product variants and inventory.
 - Customer accounts, addresses, order history, shopping cart, and wishlist.
 - Cash-on-delivery checkout, coupons, order management, cancellation, and return requests.
 - Admin tools for products, homepage content, inventory, reviews, and orders.

@@ -4,6 +4,7 @@ import {
   ConflictException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,6 +14,7 @@ import { Prisma } from '@prisma/client';
 import type {
   AuthConfig,
   AuthTokens,
+  GuestOrderLinkResult,
   LoginInput,
   RegisterInput,
   UpdateProfileInput,
@@ -20,35 +22,51 @@ import type {
 import { BusinessError } from '../common/errors';
 import type { Env } from '../config/env';
 import { NotificationService } from '../notifications/notification.service';
+import { GuestOrderLinkingService } from '../orders/guest-order-linking.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload } from './jwt.strategy';
 
 const BCRYPT_ROUNDS = 12;
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+/** E-mail verification links work once, for 24 hours. */
+const VERIFY_TTL_MS = 24 * 3_600_000;
+/** At most this many verification e-mails per account per hour. */
+const VERIFY_SENDS_PER_HOUR = 3;
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService<Env, true>,
     private readonly mail: NotificationService,
+    private readonly linking: GuestOrderLinkingService,
   ) {}
 
+  /**
+   * New accounts start unverified. A verification link is e-mailed straight away; guest orders
+   * placed with this address are linked only after that link is opened, never on registration.
+   */
   async register(input: RegisterInput) {
     const exists = await this.prisma.user.findUnique({ where: { email: input.email } });
     if (exists) throw new ConflictException('An account with this email already exists');
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email,
-        name: input.name,
-        phone: input.phone,
-        passwordHash: await bcrypt.hash(input.password, BCRYPT_ROUNDS),
-      },
-      select: { id: true, email: true, name: true },
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: { email: input.email, name: input.name, phone: input.phone, passwordHash },
+        select: { id: true, email: true, name: true },
+      });
+      await this.queueVerification(tx, created);
+      return created;
     });
-    return { user, tokens: await this.issueTokens(user.id, user.email, 'user') };
+    return {
+      user,
+      emailVerified: false,
+      tokens: await this.issueTokens(user.id, user.email, 'user'),
+    };
   }
 
   async adminLogin(input: LoginInput) {
@@ -72,10 +90,114 @@ export class AuthService {
     const ok =
       user && user.status === 'ACTIVE' && (await bcrypt.compare(input.password, user.passwordHash));
     if (!user || !ok) throw new UnauthorizedException('Invalid email or password');
+    const tokens = await this.issueTokens(user.id, user.email, 'user');
+    // Verified customers pick up guest orders placed since their last visit (any device).
+    const linkedOrders = user.emailVerifiedAt ? await this.safeLink(user.id, 'login') : 0;
     return {
       user: { id: user.id, email: user.email, name: user.name },
-      tokens: await this.issueTokens(user.id, user.email, 'user'),
+      emailVerified: !!user.emailVerifiedAt,
+      linkedOrders,
+      tokens,
     };
+  }
+
+  // ───────────── e-mail verification ─────────────
+
+  /**
+   * Sends (another) verification link to the signed-in customer's own address. The address comes
+   * from the database, never from the request. Quietly capped per hour; same answer either way.
+   */
+  async sendVerification(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, name: true, status: true, emailVerifiedAt: true },
+    });
+    if (!user || user.status !== 'ACTIVE' || user.emailVerifiedAt) return;
+    const recent = await this.prisma.emailVerificationToken.count({
+      where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 3_600_000) } },
+    });
+    if (recent >= VERIFY_SENDS_PER_HOUR) return;
+    await this.prisma.$transaction((tx) => this.queueVerification(tx, user));
+  }
+
+  /**
+   * Opens a verification link. Works signed in or not (the link may be opened on another device):
+   * the token alone identifies the account. Single use, expiring, and only valid for the address
+   * it was sent to. Afterwards, guest orders placed with that address are linked to the account.
+   */
+  async verifyEmail(token: string): Promise<GuestOrderLinkResult> {
+    const invalid = () =>
+      new BadRequestException(
+        'This verification link is invalid or has expired. Please request a new one.',
+      );
+    const row = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: sha256(token) },
+    });
+    if (!row || row.usedAt || row.expiresAt <= new Date()) throw invalid();
+
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.emailVerificationToken.updateMany({
+        where: { id: row.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw invalid();
+      const user = await tx.user.findUnique({
+        where: { id: row.userId },
+        select: { email: true, status: true, emailVerifiedAt: true },
+      });
+      // The link proves control of `row.email` only: if the account's address is different
+      // (e.g. changed since), it verifies nothing.
+      if (!user || user.status !== 'ACTIVE' || user.email !== row.email) throw invalid();
+      if (!user.emailVerifiedAt) {
+        await tx.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } });
+      }
+    });
+    return { linkedOrders: await this.safeLink(row.userId, 'email_verified') };
+  }
+
+  /** Explicit sync for a signed-in customer (My Orders). No-op until the address is verified. */
+  async linkGuestOrders(userId: string): Promise<GuestOrderLinkResult> {
+    return { linkedOrders: await this.linking.linkForUser(userId, 'account') };
+  }
+
+  /** Linking must never block signing in or verifying: a failure is retried on the next login. */
+  private async safeLink(userId: string, trigger: 'login' | 'email_verified'): Promise<number> {
+    try {
+      return await this.linking.linkForUser(userId, trigger);
+    } catch (err) {
+      this.logger.error(`guest-order linking failed for user ${userId}: ${String(err)}`);
+      return 0;
+    }
+  }
+
+  private async queueVerification(
+    tx: Prisma.TransactionClient,
+    user: { id: string; email: string; name: string },
+  ): Promise<void> {
+    const token = randomBytes(32).toString('base64url');
+    // Only the newest link works.
+    await tx.emailVerificationToken.updateMany({
+      where: { userId: user.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    await tx.emailVerificationToken.create({
+      data: {
+        userId: user.id,
+        email: user.email,
+        tokenHash: sha256(token),
+        expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
+      },
+    });
+    await this.mail.enqueue(tx, {
+      orderId: null,
+      template: 'email_verification',
+      to: user.email,
+      payload: {
+        orderNumber: '',
+        customerName: user.name,
+        orderUrl: `${this.mail.appUrl}/account/verify-email?token=${token}`,
+      },
+    });
   }
 
   // ───────────── profile & password ─────────────
@@ -122,7 +244,8 @@ export class AuthService {
   // ───────────── password recovery ─────────────
 
   getConfig(): AuthConfig {
-    return { passwordResetEmail: this.mail.emailEnabled };
+    const delivered = this.mail.emailEnabled;
+    return { passwordResetEmail: delivered, emailVerification: delivered };
   }
 
   /**
@@ -185,7 +308,16 @@ export class AuthService {
         data: { usedAt: new Date() },
       });
       if (claimed.count !== 1) throw invalid();
-      await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: row.userId },
+        select: { emailVerifiedAt: true },
+      });
+      await tx.user.update({
+        where: { id: row.userId },
+        // The reset link was e-mailed to the account's address, so using it proves control of
+        // that inbox - the same proof a verification link gives.
+        data: { passwordHash, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
+      });
       await tx.refreshToken.deleteMany({ where: { userId: row.userId } });
     });
   }

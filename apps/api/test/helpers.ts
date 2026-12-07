@@ -90,7 +90,7 @@ export async function seedCatalog(
   });
   const mk = async (size: 'S' | 'M', qty: number) => {
     const v = await prisma.productVariant.create({
-      data: { productId: product.id, size, color: 'Blue', sku: `TD-BLU-${size}`, title: 'Test Dress in Blue' },
+      data: { productId: product.id, size, color: 'Blue', title: 'Test Dress in Blue' },
     });
     await prisma.inventory.create({ data: { variantId: v.id, quantity: qty } });
     return v.id;

@@ -171,6 +171,7 @@ model User {
   wishlist        Wishlist[]
   refreshTokens   RefreshToken[]
   passwordResets  PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
   reviewPhotos    ReviewPhoto[]
   helpfulVotes    ReviewHelpfulVote[]
   reviewReports   ReviewReport[]
@@ -272,7 +273,7 @@ model Category {
 model Product {
   id               String        @id @default(cuid())
   name             String
-  /// Stable code used to build SKUs; nullable for legacy products until set by an administrator.
+  /// LEGACY: former SKU prefix. No longer read or written by the application; kept for history.
   productCode      String?       @map("product_code")
   slug             String        @unique
   description      String?
@@ -318,9 +319,10 @@ model Product {
 model ProductVariant {
   id            String   @id @default(cuid())
   productId     String
-  // Stable once assigned; legacy rows may be NULL until the SKU backfill runs.
-  // Unique when set; Postgres allows many NULLs.
+  // LEGACY: former admin-managed SKU. No longer read or written by the application (new variants
+  // leave it NULL; identification uses `id`). Kept so historical values are preserved.
   sku           String?  @unique
+  /// LEGACY: former SKU colour code; unused.
   colorCode     String?  @map("color_code")
   size          String?
   color         String?
@@ -486,6 +488,8 @@ model Order {
   cancelledAt          DateTime?
   cancelReason         String?
   deliveredAt          DateTime?
+  /// set when a guest order (userId NULL) was linked to the account that verified its e-mail
+  linkedAt             DateTime?
   placedAt             DateTime    @default(now())
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
@@ -519,6 +523,8 @@ model OrderItem {
   variantId   String?
   // Snapshots so order history survives catalogue edits
   productName String
+  /// Backend-managed internal reference (`AA-<variantId>` for new orders; legacy SKU for old ones).
+  /// Never shown to customers or admins.
   sku         String
   size        String?
   color       String?
@@ -972,6 +978,23 @@ model PasswordResetToken {
 
   @@index([userId, createdAt])
   @@map("password_reset_tokens")
+}
+
+/// Proof that a customer controls their e-mail address. Only a SHA-256 hash of the token is stored;
+/// `email` is the address the link was sent to, so a link can never verify a different address.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("email_verification_tokens")
 }
 
 // ───────────── Homepage content management ─────────────

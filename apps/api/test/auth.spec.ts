@@ -170,9 +170,10 @@ describe('Authentication, account and password recovery', () => {
 
       const svc = ctx.app.get(NotificationService);
       await svc.processDue();
-      expect(ctx.mail.sent).toHaveLength(1);
-      expect(ctx.mail.sent[0]!.html).toContain('/account/reset-password?token=');
-      expect(ctx.mail.sent[0]!.subject).toMatch(/reset/i);
+      // Registration also e-mails an address-verification link; the reset link is the other one.
+      expect(ctx.mail.sent).toHaveLength(2);
+      const reset = ctx.mail.sent.find((m) => m.html.includes('/account/reset-password?token='));
+      expect(reset!.subject).toMatch(/reset/i);
     });
 
     it('resets the password, once: the old password stops working and the link cannot be reused', async () => {
@@ -286,7 +287,8 @@ describe('Authentication, account and password recovery', () => {
     it('reports whether reset e-mail can actually be delivered', async () => {
       const res = await ctx.http().get('/api/v1/auth/config');
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ passwordResetEmail: true }); // the fake sender is enabled in tests
+      // the fake sender is enabled in tests
+      expect(res.body).toEqual({ passwordResetEmail: true, emailVerification: true });
     });
   });
 

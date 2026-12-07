@@ -95,7 +95,6 @@ function toColors(p: ProductWithRelations): ProductColorOption[] {
           sizeNumber,
           offered: false,
           variantId: null,
-          sku: null,
           stock: 'UNSET',
           available: null,
         };
@@ -105,7 +104,6 @@ function toColors(p: ProductWithRelations): ProductColorOption[] {
         sizeNumber,
         offered: true,
         variantId: v.id,
-        sku: v.sku,
         ...stockOf(v),
       };
     });

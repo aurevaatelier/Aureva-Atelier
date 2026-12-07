@@ -53,7 +53,6 @@ export default async function globalSetup(): Promise<void> {
           sizeNumber: size === 'S' ? 1 : 2,
           color: 'Blue',
           colorHex: '#7FA3D6',
-          sku: `E2E-BLU-${size}`,
           title: 'Test Dress in Blue',
         },
       });

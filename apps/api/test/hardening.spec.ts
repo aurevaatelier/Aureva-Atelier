@@ -77,6 +77,34 @@ describe('production configuration rules', () => {
     expect(validateEnv({ ...prodEnv(), PORT: '10000', API_PORT: '4000' }).API_PORT).toBe(4000);
   });
 
+  it('accepts the singular CORS_ORIGIN alias and trims a comma-separated allow-list', () => {
+    const env = validateEnv({
+      ...prodEnv(),
+      CORS_ORIGINS: undefined,
+      CORS_ORIGIN: ' https://shop.example-host.app , https://admin.example-host.app  ',
+    });
+    expect(env.CORS_ORIGINS).toBe(
+      'https://shop.example-host.app,https://admin.example-host.app',
+    );
+  });
+
+  it('rejects conflicting CORS variable spellings', () => {
+    expect(() =>
+      validateEnv({
+        ...prodEnv(),
+        CORS_ORIGIN: 'https://other.example-host.app',
+      }),
+    ).toThrow(/conflicting origin lists/);
+  });
+
+  it.each([
+    ['wildcard subdomain', 'https://*.trycloudflare.com'],
+    ['path suffix', 'https://shop.example-host.app/path'],
+    ['empty allow-list', '  , '],
+  ])('rejects an invalid CORS origin list (%s)', (_name, origins) => {
+    expect(() => validateEnv({ ...prodEnv(), CORS_ORIGINS: origins })).toThrow(/CORS/);
+  });
+
   it('defaults to checkout enabled and no trusted proxies', () => {
     const env = validateEnv(prodEnv());
     expect(env.CHECKOUT_ENABLED).toBe('true');

@@ -94,7 +94,7 @@ a non-product draft). Instead, once, against the empty production database:
 DATABASE_URL=... ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:seed -w @aureva/api
 ```
 
-This creates the real catalogue (NOOR, AVA, EZA, NYSA, AYRA - products, colours, sizes, SKUs,
+This creates the real catalogue (NOOR, AVA, EZA, NYSA, AYRA - products, colours, sizes,
 collections, categories, image links) and the first admin, and nothing else. Then enter prices,
 stock and the shipping fee in the admin.
 

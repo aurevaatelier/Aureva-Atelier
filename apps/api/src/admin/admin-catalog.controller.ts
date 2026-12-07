@@ -56,7 +56,7 @@ export class AdminCatalogController {
   /**
    * The admin product list: search, filters and tab counts, paginated on the server so a large
    * catalogue is never sent whole. Every search word must match (partially, case-insensitively)
-   * one of: name, product code, SKU, category, collection, colour or size.
+   * one of: name, category, collection, colour or size.
    */
   @Get('products')
   async products(
@@ -75,13 +75,12 @@ export class AdminCatalogController {
         ...words.map((w): Prisma.ProductWhereInput => ({
           OR: [
             { name: has(w) },
-            { productCode: has(w) },
             { category: { name: has(w) } },
             { collections: { some: { name: has(w) } } },
             {
               variants: {
                 some: {
-                  OR: [{ sku: has(w) }, { color: has(w) }, { size: has(w) }, { title: has(w) }],
+                  OR: [{ color: has(w) }, { size: has(w) }, { title: has(w) }],
                 },
               },
             },
@@ -138,7 +137,6 @@ export class AdminCatalogController {
         status: p.status,
         regularPrice: p.basePrice,
         salePrice: p.salePrice,
-        productCode: p.productCode,
         imageUrl: p.images[0]?.url ?? null,
         category: p.category,
         collections: p.collections,
@@ -151,7 +149,6 @@ export class AdminCatalogController {
           )
           .map((v) => ({
             id: v.id,
-            sku: v.sku,
             color: v.color,
             title: v.title,
             size: v.size,
@@ -197,7 +194,7 @@ export class AdminCatalogController {
   ) {
     const variant = await this.prisma.productVariant.findUnique({
       where: { id },
-      select: { id: true, sku: true },
+      select: { id: true },
     });
     if (!variant) throw new NotFoundException('Variant not found');
 
@@ -215,7 +212,6 @@ export class AdminCatalogController {
         create: { variantId: id, quantity: body.quantity },
       }),
       this.audit(req, 'inventory.set', 'ProductVariant', id, {
-        sku: variant.sku,
         before: existing?.quantity ?? null,
         after: body.quantity,
       }),
@@ -232,7 +228,7 @@ export class AdminCatalogController {
         },
       }),
     ]);
-    return { variantId: id, sku: variant.sku, quantity: inv.quantity };
+    return { variantId: id, quantity: inv.quantity };
   }
 
   private audit(

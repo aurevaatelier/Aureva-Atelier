@@ -41,7 +41,7 @@ describe('Checkout', () => {
     expect(order.taxTotal).toBe(0);
     expect(order.grandTotal).toBe(400000);
     expect(order.status).toBe('CONFIRMED');
-    expect(order.items[0]).toMatchObject({ productName: 'Test Dress in Blue', sku: 'TD-BLU-S', unitPrice: 200000, quantity: 2 });
+    expect(order.items[0]).toMatchObject({ productName: 'Test Dress in Blue', unitPrice: 200000, quantity: 2 });
     expect(order.shippingAddress).toMatchObject({ landmark: 'Near the park', pincode: '226001', userId: null });
     expect(order.payments[0]).toMatchObject({ method: 'COD', status: 'PENDING', amount: 400000 });
     expect(order.history).toHaveLength(1);
@@ -264,8 +264,7 @@ describe('Checkout', () => {
   it('keeps old orders unchanged when the product is edited afterwards', async () => {
     const { order } = await orderAsCustomer(ctx, 'snap@example.com', fx.variants.S);
     await ctx.prisma.product.update({ where: { id: fx.productId }, data: { name: 'Renamed', basePrice: 999 } });
-    await ctx.prisma.productVariant.update({ where: { id: fx.variants.S }, data: { sku: 'NEW-SKU' } });
     const items = await ctx.prisma.orderItem.findMany({ where: { orderId: order.id } });
-    expect(items[0]).toMatchObject({ sku: 'TD-BLU-S', unitPrice: 200000 });
+    expect(items[0]).toMatchObject({ sku: `AA-${fx.variants.S}`, unitPrice: 200000 });
   });
 });

@@ -125,11 +125,10 @@ export class WishlistService {
         color: v.color,
         title: v.title,
         priceOverride: v.priceOverride,
-        sku: v.sku,
         available: v.inventory
           ? Math.max(v.inventory.quantity - v.inventory.reservedQuantity, 0)
           : null,
-        active: v.isActive && v.sku !== null,
+        active: v.isActive,
       })),
     };
   }

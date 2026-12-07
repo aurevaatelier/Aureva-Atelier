@@ -286,7 +286,7 @@ describe('Admin order management', () => {
       expect(res.body.address).toMatchObject({ city: 'Lucknow', pincode: '226001' });
       expect(res.body.items).toHaveLength(1);
       expect(res.body.notes[0]).toMatchObject({ body: 'Gift wrap please', by: 'Admin MANAGER' });
-      expect(res.body.inventory[0]).toMatchObject({ sku: 'TD-BLU-S', reservation: 'COMMITTED' });
+      expect(res.body.inventory[0]).toMatchObject({ reservation: 'COMMITTED' });
       expect(res.body.allowedTransitions).toEqual(['PROCESSING', 'CANCELLED']);
       // the customer never sees internal notes
       const mine = await ctx.http().get(`/api/v1/orders/${o.order.id}`).set(auth(o.token));

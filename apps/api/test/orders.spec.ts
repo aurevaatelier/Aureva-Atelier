@@ -51,7 +51,7 @@ describe('Orders: customer access, cancellation, returns, refunds, e-mail', () =
         canCancel: true,
         canReturn: false,
       });
-      expect(res.body.items[0]).toMatchObject({ sku: 'TD-BLU-S', quantity: 2 });
+      expect(res.body.items[0]).toMatchObject({ quantity: 2 });
       expect(res.body.address).toMatchObject({ landmark: 'Near the park' });
       expect(res.body.timeline).toHaveLength(1);
       expect(res.body.notes).toBeUndefined(); // internal notes never reach customers

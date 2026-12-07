@@ -34,13 +34,11 @@ describe('Admin product search', () => {
       data: {
         name: 'Garden Kurta',
         slug: 'garden-kurta',
-        productCode: 'GARDEN',
         status: 'ACTIVE',
         categoryId: kurtas,
         collections: { connect: { id: festive } },
         variants: {
           create: {
-            sku: 'AUR-GARDEN-IV-L',
             color: 'Ivory',
             size: 'L',
             inventory: { create: { quantity: 2, reservedQuantity: 2 } },
@@ -57,7 +55,7 @@ describe('Admin product search', () => {
           slug: 'noor-anarkali',
           status: 'DRAFT',
           categoryId: kurtas,
-          variants: { create: { sku: 'AUR-NOOR-PK-XL', color: 'Pink', size: 'XL' } },
+          variants: { create: { color: 'Pink', size: 'XL' } },
         },
       })
     ).id;
@@ -75,14 +73,13 @@ describe('Admin product search', () => {
     const kurta = res.items.find((p) => p.id === kurtaId)!;
     expect(kurta).toMatchObject({
       name: 'Garden Kurta',
-      productCode: 'GARDEN',
       status: 'ACTIVE',
       category: { id: kurtas, name: 'Kurtis' },
       collections: [{ id: festive, name: 'Festive Edit' }],
       stock: { status: 'out', available: 0 },
     });
     expect(kurta.variants).toEqual([
-      expect.objectContaining({ sku: 'AUR-GARDEN-IV-L', color: 'Ivory', size: 'L' }),
+      expect.objectContaining({ color: 'Ivory', size: 'L' }),
     ]);
     // Test Dress: S has 5 available (above the threshold of 3), M has 0
     expect(res.items.find((p) => p.id === fx.productId)!.stock).toEqual({
@@ -91,11 +88,11 @@ describe('Admin product search', () => {
     });
   });
 
-  it('searches name, partial SKU, colour, size, category, collection - case-insensitively', async () => {
+  it('searches name, colour, size, category, collection - case-insensitively', async () => {
     expect(await ids('?q=garden')).toEqual([kurtaId]);
     expect(await ids('?q=GARD')).toEqual([kurtaId]); // partial name, any case
-    expect(await ids('?q=noor-pk')).toEqual([draftId]); // partial SKU
-    expect(await ids('?q=td-blu')).toEqual([fx.productId]);
+    expect(await ids('?q=noor%20pink')).toEqual([draftId]); // name + colour
+    expect(await ids('?q=test%20blue')).toEqual([fx.productId]);
     expect(await ids('?q=ivory')).toEqual([kurtaId]); // colour
     expect(await ids('?q=xl')).toEqual([draftId]); // size
     expect(await ids('?q=kurtis')).toEqual([draftId, kurtaId].sort()); // category

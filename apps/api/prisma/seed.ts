@@ -35,7 +35,6 @@ const VIEW_ALT: Record<ImageEntry['view'], string> = {
 
 interface Colourway {
   slug: string; // matches image manifest
-  skuCode: string;
   color: string;
   title: string;
   hex: string;
@@ -47,7 +46,6 @@ interface Colourway {
 const COLOURWAYS: Colourway[] = [
   {
     slug: 'ombre-dark-blue',
-    skuCode: 'BLUE',
     color: 'Ombré Dark Blue',
     title: 'Blue Aureva Floral Embroidered Kurti',
     hex: '#7393C9',
@@ -56,7 +54,6 @@ const COLOURWAYS: Colourway[] = [
   },
   {
     slug: 'ombre-yellow',
-    skuCode: 'YELLOW',
     color: 'Ombré Yellow',
     title: 'Lemon Yellow Floral Embroidered Kurti',
     hex: '#EEE294',
@@ -65,7 +62,6 @@ const COLOURWAYS: Colourway[] = [
   },
   {
     slug: 'ombre-powder-blue',
-    skuCode: 'POWDERBLUE',
     color: 'Ombré Powder Blue',
     title: 'Light Blue Ombré Kurti with Floral Embroidery',
     hex: '#9FC0DB',
@@ -74,7 +70,6 @@ const COLOURWAYS: Colourway[] = [
   },
   {
     slug: 'ombre-pink',
-    skuCode: 'PINK',
     color: 'Ombré Pink',
     title: 'Pink Ombré Embroidered Kurti',
     hex: '#F2B1B1',
@@ -170,7 +165,6 @@ async function main(): Promise<void> {
 
     let firstVariantId = '';
     for (const size of cw.sizes) {
-      const sku = `AA-NOOR-${cw.skuCode}-${size}`;
       const data = {
         productId: product.id,
         size,
@@ -180,11 +174,13 @@ async function main(): Promise<void> {
         colorHexEnd: cw.hexEnd,
         title: cw.title,
       };
-      const variant = await prisma.productVariant.upsert({
-        where: { sku },
-        update: data,
-        create: { ...data, sku },
+      const existing = await prisma.productVariant.findFirst({
+        where: { productId: product.id, color: cw.color, size },
+        select: { id: true },
       });
+      const variant = existing
+        ? await prisma.productVariant.update({ where: { id: existing.id }, data })
+        : await prisma.productVariant.create({ data });
       if (!firstVariantId) firstVariantId = variant.id;
       // NOTE: no Inventory row is created. Stock is "not set" until entered by an admin.
     }
@@ -221,7 +217,7 @@ async function main(): Promise<void> {
   });
 
   // ───────────── AVA Summer Collection (DRAFT) ─────────────
-  // Only facts from the product brief are seeded. Price, fabric, SKU codes and stock are NOT:
+  // Only facts from the product brief are seeded. Price, fabric and stock are NOT:
   // the admin enters them, and the product stays a draft (hidden from customers) until
   // publishing succeeds. Re-running the seed never overwrites admin edits or uploaded images.
   const avaImages = JSON.parse(
@@ -288,7 +284,6 @@ async function main(): Promise<void> {
       const variant = await prisma.productVariant.upsert({
         where: { productId_size_color: { productId: ava.id, size, color: c.name } },
         update: {},
-        // sku deliberately omitted (NULL): SKU codes are assigned in the admin
         create: {
           productId: ava.id,
           size,
@@ -332,7 +327,7 @@ async function main(): Promise<void> {
   }
 
   // ───────────── EZA Collection (DRAFT) ─────────────
-  // Same rules as AVA: only brief facts are seeded; price, SKUs and stock come from the admin, and
+  // Same rules as AVA: only brief facts are seeded; price and stock come from the admin, and
   // the product stays a draft until published. Re-running never overwrites admin edits or images.
   const ezaImages = JSON.parse(
     readFileSync(join(__dirname, 'data', 'eza-images.json'), 'utf8'),
@@ -439,7 +434,7 @@ async function main(): Promise<void> {
   }
 
   // ───────────── NYSA Collection ─────────────
-  // Brief facts only. Price, fabric, SKUs and stock are entered in the admin. Re-running never
+  // Brief facts only. Price, fabric and stock are entered in the admin. Re-running never
   // overwrites admin edits or images.
   const nysaImages = JSON.parse(
     readFileSync(join(__dirname, 'data', 'nysa-images.json'), 'utf8'),
@@ -541,7 +536,7 @@ async function main(): Promise<void> {
   }
 
   // ───────────── AYRA Collection ─────────────
-  // Brief facts only. Price, fabric, SKUs and stock are entered in the admin.
+  // Brief facts only. Price, fabric and stock are entered in the admin.
   const ayraImages = JSON.parse(
     readFileSync(join(__dirname, 'data', 'ayra-images.json'), 'utf8'),
   ) as { images: ImageEntry[] };
