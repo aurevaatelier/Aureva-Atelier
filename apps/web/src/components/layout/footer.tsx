@@ -3,9 +3,6 @@ import Link from 'next/link';
 import { SOCIAL_ICONS } from '@/components/icons';
 import { FOOTER_COLUMNS, NAV_LINKS, SITE } from '@/lib/site';
 
-/** The configured phone is a placeholder until real digits are set in lib/site.ts: never show it. */
-const hasRealPhone = !/(\d){4,}|0{5}/.test(SITE.contact.phone.replace(/\D/g, ''));
-
 export function Footer() {
   return (
     <footer className="bg-cocoa-700 text-ivory-200 mt-0">
@@ -77,7 +74,7 @@ export function Footer() {
                 {SITE.contact.email}
               </a>
             </li>
-            {hasRealPhone && (
+            {SITE.contact.phone && (
               <li>
                 <a
                   href={`tel:${SITE.contact.phone.replace(/\s/g, '')}`}

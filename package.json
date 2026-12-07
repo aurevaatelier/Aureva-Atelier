@@ -32,5 +32,11 @@
   },
   "engines": {
     "node": "24.x"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.34"
+    },
+    "rxjs": "7.8.2"
   }
 }

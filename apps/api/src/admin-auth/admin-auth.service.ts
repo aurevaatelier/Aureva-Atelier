@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import type { AdminUser } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { generateSecret, generateSync, generateURI } from 'otplib';
@@ -329,7 +329,7 @@ export class AdminAuthService {
     const accessTtl = this.config.get('ADMIN_ACCESS_TTL', { infer: true });
     const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
-      expiresIn: accessTtl,
+      expiresIn: accessTtl as JwtSignOptions['expiresIn'],
     });
     const idleMs = this.config.get('ADMIN_IDLE_TIMEOUT_MINUTES', { infer: true }) * 60_000;
     const expiresAt = new Date(Math.min(Date.now() + idleMs, absolute.getTime()));

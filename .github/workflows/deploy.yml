@@ -1,23 +1,14 @@
-# Production deploy. Runs ONLY after the CI workflow succeeds for a push to main (or by hand),
-# inside the "production" GitHub environment (add required reviewers there for a manual gate).
-# Render and Vercel have automatic Git deploys switched off (render.yaml, apps/web/vercel.json),
-# so nothing reaches production without passing CI.
+# Production deploy, started by hand (Actions -> Deploy production -> Run workflow) from main.
+# Manual on purpose: free Netlify and Render plans have limited build credits and minutes.
+# Check that the CI workflow is green for the commit before running this.
 #
-# Order: API first (its pre-deploy step applies migrations), wait until the API reports the exact
-# commit that passed CI, then the storefront.
-#
-# Repository secrets (Settings -> Secrets and variables -> Actions), scoped to "production":
+# Repository secrets (Settings -> Secrets and variables -> Actions):
 #   RENDER_DEPLOY_HOOK_URL  Render service -> Settings -> Deploy Hook
-#   API_BASE_URL            e.g. https://<service>.onrender.com/api/v1   (later: https://api.<domain>/api/v1)
-#   VERCEL_TOKEN            Vercel -> Account Settings -> Tokens
-#   VERCEL_ORG_ID / VERCEL_PROJECT_ID   from `vercel link` (.vercel/project.json) or project settings
+#   NETLIFY_BUILD_HOOK_URL  Netlify site -> Build & deploy -> Build hooks (branch: main)
+#   API_BASE_URL            https://<service>.onrender.com/api/v1
 name: Deploy production
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -29,59 +20,37 @@ permissions:
 
 jobs:
   deploy:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     environment: production
     env:
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
     steps:
       - name: Check deployment secrets are configured
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           missing=0
-          for v in RENDER_DEPLOY_HOOK_URL API_BASE_URL VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+          for v in RENDER_DEPLOY_HOOK_URL NETLIFY_BUILD_HOOK_URL API_BASE_URL; do
             if [ -z "${!v}" ]; then echo "::error::Missing secret $v"; missing=1; fi
           done
           exit $missing
 
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SHA }}
-
-      - name: Deploy API (Render runs migrations before switching traffic)
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      - name: Deploy API (the build applies pending migrations)
         run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
 
       - name: Wait for the API to serve this exact commit
-        env:
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
         run: |
-          want="${SHA:0:12}"
+          want="${GITHUB_SHA:0:12}"
           for i in $(seq 1 90); do
-            body=$(curl -fsS --max-time 10 "$API_BASE_URL/health" || true)
+            body=$(curl -fsS --max-time 90 "$API_BASE_URL/health" || true)
             live=$(echo "$body" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
             if [ "$live" = "$want" ]; then echo "API is live on $want"; exit 0; fi
             echo "waiting (live: ${live:-unknown}, want: $want)"; sleep 10
           done
-          echo "::error::API did not come up on $want within 15 minutes - frontend NOT deployed"
+          echo "::error::API did not come up on $want - storefront NOT deployed"
           exit 1
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-
-      - name: Deploy storefront to Vercel (production)
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx --yes vercel@65.14.0 deploy --prod --token="$VERCEL_TOKEN" --yes
+      - name: Deploy storefront
+        run: curl -fsS -X POST -d '{}' "$NETLIFY_BUILD_HOOK_URL" > /dev/null

@@ -28,6 +28,7 @@ export class OptionalAuthGuard implements CanActivate {
       try {
         const payload = await this.jwt.verifyAsync<JwtPayload>(header.slice(7), {
           secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+          algorithms: ['HS256'],
         });
         if (payload.type === 'user') req.user = payload;
       } catch {

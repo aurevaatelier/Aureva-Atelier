@@ -1,6 +1,6 @@
 /**
  * Single source of truth for storefront copy that is not catalogue data.
- * NOTE: contact details and social handles below are PLACEHOLDERS - replace with real ones.
+ * Only details confirmed by the business belong here.
  */
 export const SITE = {
   name: 'Aureva Atelier',
@@ -13,7 +13,8 @@ export const SITE = {
     'Hand-embroidered chikankari kurtis and couture Indian ethnic wear. Crafted slowly by master artisans, made to be treasured for generations.',
   contact: {
     email: 'aurevaatelier2401@gmail.com',
-    phone: '+91 00000 00000',
+    /** Empty until the business confirms a number; nothing is shown while empty. */
+    phone: '' as string,
     address: 'Aureva Atelier, Lucknow, Uttar Pradesh, India',
   },
   // Only verified profiles belong here. Add others (Facebook, Pinterest, YouTube...) once they exist.
@@ -48,30 +49,9 @@ export const FOOTER_COLUMNS = [
     links: [
       { href: '/privacy-policy', label: 'Privacy Policy' },
       { href: '/terms', label: 'Terms of Service' },
+      { href: '/cancellation-policy', label: 'Cancellation Policy' },
       { href: '/refund-policy', label: 'Refund Policy' },
       { href: '/care-guide', label: 'Garment Care' },
     ],
   },
 ] as const;
-
-/** First path segments handled by the generic "coming soon" page until each is built. */
-export const PLACEHOLDER_SECTIONS: Record<string, string> = {
-  'new-arrivals': 'New Arrivals',
-  kurtis: 'Kurtis',
-  chikankari: 'Chikankari',
-  collections: 'Collections',
-  'about-us': 'About Us',
-  'chikankari-kurtis': 'Chikankari Kurtis',
-  'everyday-elegance': 'Everyday Elegance',
-  'premium-collections': 'Premium Collections',
-  wishlist: 'Wishlist',
-  search: 'Search',
-  contact: 'Contact Us',
-  shipping: 'Shipping & Delivery',
-  'size-guide': 'Size Guide',
-  faq: 'FAQs',
-  'privacy-policy': 'Privacy Policy',
-  terms: 'Terms of Service',
-  'refund-policy': 'Refund Policy',
-  'care-guide': 'Garment Care',
-};

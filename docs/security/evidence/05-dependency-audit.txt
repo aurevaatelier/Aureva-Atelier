@@ -1,0 +1,12 @@
+# npm audit BEFORE (as found)
+{"info":0,"low":3,"moderate":17,"high":15,"critical":1,"total":36}
+# npm audit AFTER majors (before audit fix)
+{"info":0,"low":1,"moderate":9,"high":2,"critical":0,"total":12}
+# npm audit FINAL
+{"info":0,"low":0,"moderate":4,"high":2,"critical":0,"total":6}
+  moderate  @nestjs/cli    fix=@nestjs/cli@12.0.15 (major)
+  moderate  glob           fix=@nestjs/cli@12.0.15 (major)
+  moderate  minimatch      fix=@nestjs/cli@12.0.15 (major)
+  moderate  next           fix=next@16.4.6 (major)
+  high      postcss        fix=next@16.4.6 (major)
+  high      zod            fix=zod@4.6.7 (major)

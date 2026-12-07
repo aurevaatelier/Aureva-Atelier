@@ -7,8 +7,11 @@ services:
       POSTGRES_USER: aureva
       POSTGRES_PASSWORD: aureva_dev_password
       POSTGRES_DB: aureva
+    # Local development only. Bound to loopback so the well-known dev password is never reachable
+    # from the rest of the network (cafe / office Wi-Fi). Takes effect when the container is recreated
+    # (npm run db:down && npm run db:up); the data volume is kept.
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - aureva_pgdata:/var/lib/postgresql/data
     healthcheck:

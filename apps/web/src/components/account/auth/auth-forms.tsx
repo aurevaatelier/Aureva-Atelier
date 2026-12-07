@@ -9,6 +9,7 @@ import {
   loginSchema,
   registerSchema,
   resetPasswordSchema,
+  safeRelativePath,
   type AuthConfig,
 } from '@aureva/shared';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -19,8 +20,8 @@ import { ApiRequestError, clientFetch, errorMessage } from '@/lib/client-api';
 import { AuthLayout } from './auth-layout';
 
 /** Only same-site relative paths are allowed as a post-login destination. */
-export const safeNext = (n: string | null) =>
-  n && n.startsWith('/') && !n.startsWith('//') ? n : '/account';
+/** Post-sign-in destination: a path on this site only (see safeRelativePath for the rules). */
+export const safeNext = (n: string | null) => safeRelativePath(n, '/account');
 
 type Errors = Record<string, string>;
 
@@ -40,7 +41,7 @@ function FormError({ children }: { children?: string }) {
 }
 
 /** Focus the first invalid field after a failed submit so the failure is never silent. */
-function useFocusFirstError(errors: Errors, form: React.RefObject<HTMLFormElement>) {
+function useFocusFirstError(errors: Errors, form: React.RefObject<HTMLFormElement | null>) {
   const key = Object.keys(errors).join('|');
   useEffect(() => {
     if (key) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();

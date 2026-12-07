@@ -14,6 +14,8 @@ import { PrismaService } from '../prisma/prisma.service';
  *  - Bags untouched for CART_ABANDON_DAYS are marked ABANDONED.
  * Runs on a timer and can be triggered by an admin.
  */
+export const LOGIN_FAILURE_RETENTION_DAYS = 90;
+
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MaintenanceService.name);
@@ -38,7 +40,9 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  async runOnce(now = new Date()): Promise<{ releasedOrders: number; abandonedCarts: number }> {
+  async runOnce(
+    now = new Date(),
+  ): Promise<{ releasedOrders: number; abandonedCarts: number; prunedLoginFailures: number }> {
     const expired = await this.prisma.order.findMany({
       where: { status: 'PENDING', reservationExpiresAt: { lt: now } },
       select: { id: true },
@@ -67,11 +71,19 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       where: { status: 'ACTIVE', updatedAt: { lt: cutoff } },
       data: { status: 'ABANDONED' },
     });
+    // Sign-in failure records only drive the 15-minute lockout; keep 90 days for investigations.
+    const pruned = await this.prisma.auditLog.deleteMany({
+      where: {
+        action: 'auth.login_failed',
+        entityType: 'LoginAttempt',
+        createdAt: { lt: new Date(now.getTime() - LOGIN_FAILURE_RETENTION_DAYS * 86_400_000) },
+      },
+    });
     if (releasedOrders || abandoned.count) {
       this.logger.log(
         `released ${releasedOrders} expired order(s), abandoned ${abandoned.count} cart(s)`,
       );
     }
-    return { releasedOrders, abandonedCarts: abandoned.count };
+    return { releasedOrders, abandonedCarts: abandoned.count, prunedLoginFailures: pruned.count };
   }
 }

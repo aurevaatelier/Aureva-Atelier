@@ -1,0 +1,51 @@
+# Reproduction run BEFORE fixes (unfixed code, security-audit.spec.ts first version)
+#
+# READ THIS FIRST - not every x below is a vulnerability:
+#  - the 4 'route inventory' failures were a TEST HARNESS error (Express 4 throws on app.router);
+#    after fixing the harness, all 4 route walks PASSED on the unfixed code (authorisation was already sound).
+#  - 'rejects expired, tampered, unsigned and wrong-key tokens': only the HS512-signed-with-the-real-secret
+#    token was accepted (F-17, informational: algorithm not pinned). Expired, tampered, alg:none and
+#    refresh-key tokens were all rejected.
+#  - every other x reproduces a finding (F-01..F-06, F-09, F-16, F-21).
+      × discovers the full route table
+      × rejects anonymous calls (401) on every non-public route
+      × rejects customer tokens (403) on every admin route
+      × rejects admin tokens (403) on every customer-only route
+      × rejects expired, tampered, unsigned and wrong-key tokens
+      √ refuses an access token presented as a refresh token
+      × F-03: a suspended customer cannot keep refreshing an old session
+      × F-03: a deactivated admin cannot refresh
+      × F-04: one refresh token cannot be redeemed twice, even concurrently
+      √ a logged-out (revoked) session cannot be refreshed
+      × F-05: locks a customer account after repeated failures, even with the right password
+      × F-05: locks admin sign-in after 5 failures, and records each failure
+      × F-05: locking behaves identically for unknown addresses (no enumeration)
+      × F-06: an unknown e-mail costs a full password check (no timing enumeration)
+      × F-02: is a 256-bit random value, not a time-based id
+      √ opens only with the exact token; arrays and near-misses are refused
+      × F-09: personal and admin responses are never stored by caches; public catalogue is unchanged
+      × F-16: repeated ids on the public guest-wishlist endpoint is not a server error
+      × F-21: a once-per-customer coupon cannot be used twice by simultaneous orders
+      √ price fields sent by the client never change what is charged
+      √ a customer cannot set status, e-mail or role through the profile
+      √ registration cannot create an admin or pre-verified account
+      √ SQL metacharacters in search and lookups are treated as data
+      √ prototype-pollution payloads do not reach the prototype
+    √ "/account/orders" -> "/account/orders"
+    √ "/checkout?step=2#pay" -> "/checkout?step=2#pay"
+    × "/\\evil.com" -> "/account"
+    × "/\t/evil.com" -> "/account"
+    × "/\\\\evil.com" -> "/account"
+    √ "//evil.com" -> "/account"
+    √ "https://evil.com" -> "/account"
+    √ "javascript:alert(1)" -> "/account"
+    √ "/%2F%2Fevil.com" -> "/%2F%2Fevil.com"
+    √ "" -> "/account"
+    √ null -> "/account"
+Tests:       19 failed, 16 passed, 35 total
+
+# Token-validation detail (unfixed): which forged tokens were accepted
+    +   "hs512 -> 200",
+
+# Reproduction of F-22 (before filter fix)
+  × rejects JSON bodies over 100 kB before validation -> Expected 413, Received 500

@@ -18,6 +18,32 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const { statusCode, error, message, code, details } = this.normalise(exception);
 
+    if (statusCode === 401 || statusCode === 403 || statusCode === 429) {
+      // Security events: denied access and rate-limit hits. Structured (no request body, no
+      // headers, query values scrubbed) so the log cannot carry credentials or be forged by
+      // newlines in user input.
+      const user = (req as Request & { user?: { sub?: string; type?: string } }).user;
+      this.logger.warn(
+        {
+          event:
+            statusCode === 429
+              ? 'security.rate_limited'
+              : statusCode === 401
+                ? 'security.unauthenticated'
+                : 'security.forbidden',
+          method: req.method,
+          route: req.route?.path ?? 'unmatched',
+          path: scrubUrl(req.originalUrl ?? req.url),
+          ip: req.ip,
+          requestId: req.id,
+          subjectType: user?.type,
+          subject: user?.sub,
+          code,
+        },
+        'Request denied',
+      );
+    }
+
     if (statusCode >= 500) {
       this.logger.error(
         { err: exception, path: scrubUrl(req.url), requestId: req.id },
@@ -39,7 +65,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode,
       error,
       message,
-      path: req.url,
+      // never echo secrets from the query string (guest-order and reset tokens)
+      path: scrubUrl(req.url),
       timestamp: new Date().toISOString(),
       requestId: req.id !== undefined ? String(req.id) : undefined,
       ...(code && { code }),
@@ -74,6 +101,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (exception.code === 'P2025') {
         return { statusCode: 404, error: 'Not Found', message: 'Resource not found' };
       }
+    }
+    // Client errors raised by Express middleware before Nest sees the request (body-parser's
+    // http-errors: body too large, unsupported charset, ...) carry a 4xx status and `expose: true`.
+    // They are the client's fault - answer with that status, never as a 500 reported to monitoring.
+    const e = exception as { status?: unknown; statusCode?: unknown; expose?: unknown } | null;
+    const status = typeof e?.status === 'number' ? e.status : e?.statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500 && e?.expose === true) {
+      return {
+        statusCode: status,
+        error: HttpStatus[status] ?? 'Error',
+        message: status === 413 ? 'Request body is too large' : 'Invalid request',
+      };
     }
     // Never leak internals for unknown errors.
     return { statusCode: 500, error: 'Internal Server Error', message: 'Something went wrong' };

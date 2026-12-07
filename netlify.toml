@@ -1,0 +1,22 @@
+# Storefront and admin console on Netlify. The API runs on Render (render.yaml).
+# In the Netlify UI set: Base directory = (repository root), Package directory = apps/web.
+#
+# Set in the Netlify UI (they depend on the Render service address):
+#   API_PROXY_TARGET  https://<service>.onrender.com          (proxies /api/v1 on this domain)
+#   API_SERVER_URL    https://<service>.onrender.com/api/v1   (server-side rendering)
+#   SITE_INDEXING     allow                                   (at launch only)
+
+[build]
+  command = "npm run build -w @aureva/shared && npm run build -w @aureva/web"
+  publish = "apps/web/.next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NEXT_DIST_DIR = ".next"
+  NEXT_TELEMETRY_DISABLED = "1"
+  NEXT_PUBLIC_API_URL = "/api/v1"
+  NEXT_PUBLIC_SITE_URL = "https://aurevaatelier.in"
+  NEXT_PUBLIC_APP_ENV = "production"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

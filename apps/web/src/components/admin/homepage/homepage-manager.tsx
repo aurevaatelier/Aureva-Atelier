@@ -162,7 +162,7 @@ function Manager({ call, token }: { call: Call; token: string }) {
   async function publish(note: string) {
     if (!(await saveDraft())) return;
     const fresh = await call<HomepageAdminState>('/admin/homepage');
-    const ok = await run(
+    await run(
       'Not published',
       async () => {
         const next = await call<HomepageAdminState>('/admin/homepage/publish', {
@@ -170,10 +170,11 @@ function Manager({ call, token }: { call: Call; token: string }) {
           body: JSON.stringify({ baseVersion: fresh.draftVersion, note: note || undefined }),
         });
         apply(next, false);
+        // Refresh the storefront cache before saying so: the message must be true when shown.
+        await revalidateStorefront();
       },
       'Published — the homepage is live',
     );
-    if (ok) await revalidateStorefront();
   }
 
   async function restore(revisionId: string, version: number) {
@@ -183,7 +184,7 @@ function Manager({ call, token }: { call: Call; token: string }) {
       )
     )
       return;
-    const ok = await run(
+    await run(
       'Could not restore',
       async () => {
         const next = await call<HomepageAdminState>('/admin/homepage/rollback', {
@@ -191,10 +192,10 @@ function Manager({ call, token }: { call: Call; token: string }) {
           body: JSON.stringify({ revisionId }),
         });
         apply(next, false);
+        await revalidateStorefront();
       },
       `Version ${version} restored and live`,
     );
-    if (ok) await revalidateStorefront();
   }
 
   async function discard() {

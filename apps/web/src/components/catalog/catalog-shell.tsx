@@ -279,7 +279,7 @@ function FilterPanel({
 }) {
   const [min, setMin] = useState(params.min);
   const [max, setMax] = useState(params.max);
-  const timer = useRef<number>();
+  const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
     setMin(params.min);
     setMax(params.max);
@@ -423,7 +423,7 @@ function FilterPanel({
 /** Debounced search field for the search results page. */
 function SearchBox({ initial, onSearch }: { initial: string; onSearch: (q: string) => void }) {
   const [value, setValue] = useState(initial);
-  const timer = useRef<number>();
+  const timer = useRef<number | undefined>(undefined);
   const first = useRef(true);
 
   useEffect(() => {

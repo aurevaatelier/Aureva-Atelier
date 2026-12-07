@@ -16,8 +16,8 @@ import { colorways, effectivePrice, isPurchasableStock } from '@/lib/catalog';
 import { SITE } from '@/lib/site';
 
 interface Props {
-  params: { slug: string };
-  searchParams: { color?: string; size?: string };
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ color?: string; size?: string }>;
 }
 
 async function load(slug: string) {
@@ -29,7 +29,8 @@ async function load(slug: string) {
   }
 }
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const p = await load(params.slug);
   const color = p.colors.find((c) => c.slug === searchParams.color) ?? p.colors[0];
   const title = p.seoTitle ?? (color ? `${p.name} — ${color.title}` : p.name);
@@ -51,7 +52,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
-export default async function ProductPage({ params, searchParams }: Props) {
+export default async function ProductPage(props: Props) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const product = await load(params.slug);
   const [related, reviewSummary, reviewPage] = await Promise.all([
     safe(getRelatedProducts(params.slug)),

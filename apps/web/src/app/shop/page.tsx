@@ -5,7 +5,7 @@ import {
   type ListingConfig,
 } from '@/components/catalog/listing-page';
 
-type Props = { searchParams: Record<string, string | string[] | undefined> };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 const cfg: ListingConfig = {
   basePath: '/shop',
@@ -16,9 +16,9 @@ const cfg: ListingConfig = {
   fixed: { defaultSort: 'featured' },
 };
 
-export const generateMetadata = ({ searchParams }: Props): Metadata =>
-  listingMetadata(cfg, searchParams);
+export const generateMetadata = async (props: Props): Promise<Metadata> =>
+  listingMetadata(cfg, await props.searchParams);
 
-export default function ShopPage({ searchParams }: Props) {
-  return <ListingPage cfg={cfg} searchParams={searchParams} />;
+export default async function ShopPage(props: Props) {
+  return <ListingPage cfg={cfg} searchParams={await props.searchParams} />;
 }

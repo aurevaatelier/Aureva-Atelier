@@ -66,7 +66,10 @@ export class WishlistController {
   /** Public, active catalogue data for guest saved IDs; customer data is never read here. */
   @Public()
   @Get('guest-products')
-  guestProducts(@Query('ids') ids?: string) {
-    return this.wishlist.guestProducts(ids?.split(',').filter(Boolean).slice(0, 100) ?? []);
+  guestProducts(@Query('ids') ids?: unknown) {
+    // ?ids=a,b and ?ids=a&ids=b are both accepted; anything else is treated as no ids.
+    const raw = Array.isArray(ids) ? ids.filter((v) => typeof v === 'string').join(',') : ids;
+    const list = typeof raw === 'string' ? raw.split(',').filter(Boolean) : [];
+    return this.wishlist.guestProducts(list.slice(0, 100));
   }
 }

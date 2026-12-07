@@ -33,6 +33,35 @@ const VERIFY_TTL_MS = 24 * 3_600_000;
 /** At most this many verification e-mails per account per hour. */
 const VERIFY_SENDS_PER_HOUR = 3;
 
+/**
+ * Compared against when the e-mail is unknown, so a failed sign-in always costs one full bcrypt
+ * check and response time does not reveal whether an account exists.
+ */
+const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), BCRYPT_ROUNDS);
+
+/**
+ * Sign-in lockout, on top of the per-IP rate limit. Failures are counted in a 15-minute window:
+ *  - per account AND client IP (low limit): one source guessing one account is stopped quickly,
+ *    but it can only lock out itself - not the real owner signing in from elsewhere;
+ *  - per account across all IPs (higher limit): a distributed credential-stuffing run against one
+ *    account is stopped too, at the cost of locking that account for the window.
+ */
+export const LOGIN_LOCK_WINDOW_MS = 15 * 60_000;
+export const LOGIN_MAX_FAILURES = {
+  user: { perSource: 10, perAccount: 50 },
+  admin: { perSource: 5, perAccount: 25 },
+} as const;
+type AccountKind = keyof typeof LOGIN_MAX_FAILURES;
+
+/** Request details recorded with security events (never the password or the token). */
+export interface RequestMeta {
+  ip?: string;
+  userAgent?: string;
+}
+
+/** Security-log key for an account: a hash, so the log never stores the e-mail address itself. */
+const attemptKey = (kind: AccountKind, email: string) => sha256(`login:${kind}:${email}`);
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -69,12 +98,16 @@ export class AuthService {
     };
   }
 
-  async login(input: LoginInput) {
+  async login(input: LoginInput, meta: RequestMeta = {}) {
+    await this.assertNotLocked('user', input.email, meta);
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
-    // Same error for unknown email and wrong password - no account enumeration.
-    const ok =
-      user && user.status === 'ACTIVE' && (await bcrypt.compare(input.password, user.passwordHash));
-    if (!user || !ok) throw new UnauthorizedException('Invalid email or password');
+    // Same error and the same amount of work for an unknown e-mail, a wrong password and a
+    // suspended account - no account enumeration by message or by timing.
+    const matches = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || user.status !== 'ACTIVE' || !matches) {
+      await this.recordFailure('user', input.email, meta, null);
+      throw new UnauthorizedException('Invalid email or password');
+    }
     const tokens = await this.issueTokens(user.id, user.email, 'user');
     // Verified customers pick up guest orders placed since their last visit (any device).
     const linkedOrders = user.emailVerifiedAt ? await this.safeLink(user.id, 'login') : 0;
@@ -313,31 +346,48 @@ export class AuthService {
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(refreshToken, {
         secret: this.config.get('JWT_REFRESH_SECRET', { infer: true }),
+        algorithms: ['HS256'],
       });
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
+    const invalid = () => new UnauthorizedException('Invalid refresh token');
     // Administrators sign in and refresh only through /admin-auth (two-factor, cookie sessions).
-    if (payload.type !== 'user') throw new UnauthorizedException('Invalid refresh token');
+    if (payload.type !== 'user') throw invalid();
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: sha256(refreshToken) },
     });
-    if (!stored || stored.expiresAt < new Date()) {
-      throw new UnauthorizedException('Invalid refresh token');
-    }
+    if (!stored || stored.expiresAt < new Date()) throw invalid();
+    // The stored row must belong to the subject named in the token.
+    if (stored.userId !== payload.sub) throw invalid();
     if (stored.revokedAt) {
       // Reuse of a rotated token => assume theft, revoke every session for this user.
       await this.prisma.refreshToken.updateMany({
         where: { ...this.ownerWhere(payload), revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      this.logger.warn(
+        { event: 'auth.refresh_reuse', subjectType: payload.type, subject: payload.sub },
+        'Refresh token reuse detected; all sessions revoked',
+      );
       throw new UnauthorizedException('Refresh token reuse detected');
     }
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    // Single use, atomically: of several simultaneous redemptions only one may rotate the token.
+    // The losers get a plain 401 (not theft handling), like a second browser tab refreshing late.
+    const claimed = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (claimed.count !== 1) throw invalid();
+    // A suspended/deleted customer or a deactivated admin cannot extend an old session.
+    if (!(await this.subjectActive(payload))) {
+      this.logger.warn(
+        { event: 'auth.refresh_inactive', subjectType: payload.type, subject: payload.sub },
+        'Refresh refused for an inactive account',
+      );
+      throw invalid();
+    }
     return this.issueTokens(payload.sub, payload.email, payload.type);
   }
 
@@ -346,6 +396,76 @@ export class AuthService {
       where: { tokenHash: sha256(refreshToken), revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  private async subjectActive(p: JwtPayload): Promise<boolean> {
+    if (p.type === 'admin') {
+      const a = await this.prisma.adminUser.findUnique({
+        where: { id: p.sub },
+        select: { isActive: true },
+      });
+      return !!a?.isActive;
+    }
+    const u = await this.prisma.user.findUnique({ where: { id: p.sub }, select: { status: true } });
+    return u?.status === 'ACTIVE';
+  }
+
+  // ───────────── sign-in lockout & security log ─────────────
+
+  /**
+   * Refuses sign-in for an account (known or not - the answer must not reveal which) that has
+   * failed too often within the lockout window. Complements the per-IP rate limit, which a
+   * distributed credential-stuffing attack would otherwise bypass.
+   */
+  private async assertNotLocked(kind: AccountKind, email: string, meta: RequestMeta) {
+    const key = attemptKey(kind, email);
+    const where = {
+      action: 'auth.login_failed',
+      entityType: 'LoginAttempt',
+      entityId: key,
+      createdAt: { gt: new Date(Date.now() - LOGIN_LOCK_WINDOW_MS) },
+    };
+    const limits = LOGIN_MAX_FAILURES[kind];
+    const [fromSource, total] = await Promise.all([
+      this.prisma.auditLog.count({ where: { ...where, ip: meta.ip?.slice(0, 64) ?? null } }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    if (fromSource >= limits.perSource || total >= limits.perAccount) {
+      this.logger.warn(
+        { event: 'auth.login_locked', kind, account: key.slice(0, 16), ip: meta.ip },
+        'Sign-in refused: account temporarily locked',
+      );
+      throw new BusinessError(
+        'LOGIN_LOCKED',
+        'Too many unsuccessful sign-in attempts. Please wait 15 minutes and try again.',
+        undefined,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private async recordFailure(
+    kind: AccountKind,
+    email: string,
+    meta: RequestMeta,
+    adminUserId: string | null,
+  ) {
+    const key = attemptKey(kind, email);
+    await this.prisma.auditLog.create({
+      data: {
+        adminUserId,
+        action: 'auth.login_failed',
+        entityType: 'LoginAttempt',
+        entityId: key,
+        metadata: { kind },
+        ip: meta.ip?.slice(0, 64) ?? null,
+        userAgent: meta.userAgent?.slice(0, 256) ?? null,
+      },
+    });
+    this.logger.warn(
+      { event: 'auth.login_failed', kind, account: key.slice(0, 16), ip: meta.ip },
+      'Sign-in failed',
+    );
   }
 
   private ownerWhere(p: JwtPayload) {
@@ -360,11 +480,13 @@ export class AuthService {
     const payload: JwtPayload = { sub: subjectId, email, type };
     const accessToken = await this.jwt.signAsync(payload, {
       secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+      algorithm: 'HS256',
       expiresIn: this.config.get('JWT_ACCESS_TTL', { infer: true }),
     });
     // jti guarantees uniqueness even when two tokens are minted in the same second.
     const refreshToken = await this.jwt.signAsync(payload, {
       secret: this.config.get('JWT_REFRESH_SECRET', { infer: true }),
+      algorithm: 'HS256',
       expiresIn: this.config.get('JWT_REFRESH_TTL', { infer: true }),
       jwtid: randomUUID(),
     });

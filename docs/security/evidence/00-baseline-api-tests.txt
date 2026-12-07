@@ -1,0 +1,20 @@
+# Baseline before any change (commit 0d191ef, NestJS 10 / Next 14)
+PASS test/reviews.spec.ts (82.582 s)
+PASS test/homepage.spec.ts (34.878 s)
+PASS test/addresses.spec.ts (66.252 s)
+PASS test/orders.spec.ts (32.717 s)
+PASS test/auth.spec.ts (35.715 s)
+PASS test/admin.spec.ts (34.298 s)
+PASS test/checkout.spec.ts (41.308 s)
+PASS test/review-reminders.spec.ts (18.085 s)
+PASS test/inventory.spec.ts (15.519 s)
+PASS test/admin-product-search.spec.ts (14.904 s)
+PASS test/hardening.spec.ts
+PASS test/wishlist.spec.ts (7.138 s)
+PASS test/unit.spec.ts
+PASS test/sku.spec.ts (5.987 s)
+PASS test/checkout-disabled.spec.ts
+PASS test/health.spec.ts
+PASS test/ratelimit.spec.ts
+Test Suites: 17 passed, 17 total
+Tests:       294 passed, 294 total

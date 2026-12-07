@@ -9,8 +9,8 @@ import {
 import { ApiRequestError, getCollection } from '@/lib/api';
 
 interface Props {
-  params: { slug: string };
-  searchParams: Record<string, string | string[] | undefined>;
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 async function load(slug: string) {
@@ -31,7 +31,8 @@ const configFor = (slug: string, name: string, description?: string | null): Lis
   hideHeader: true,
 });
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const c = await load(params.slug);
   const base = listingMetadata(configFor(c.slug, c.name, c.description), searchParams);
   return {
@@ -45,7 +46,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
-export default async function CollectionPage({ params, searchParams }: Props) {
+export default async function CollectionPage(props: Props) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const c = await load(params.slug);
   const cfg: ListingConfig = {
     ...configFor(c.slug, c.name, c.description),

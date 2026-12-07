@@ -54,7 +54,7 @@ services:
       # losing it makes every enrolled authenticator unusable.
       - key: TOTP_ENCRYPTION_KEY
         sync: false
-      # The storefront origin(s), comma-separated, https only. Temporary: the Vercel production URL.
+      # The storefront origin(s), comma-separated, https only. e.g. https://aurevaatelier.in,https://www.aurevaatelier.in
       - key: CORS_ORIGINS
         sync: false
       - key: APP_URL

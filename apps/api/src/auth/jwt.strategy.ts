@@ -23,6 +23,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
+      // Pinned: tokens are only ever issued with HS256, so nothing else is accepted.
+      algorithms: ['HS256'],
       secretOrKey: config.get('JWT_ACCESS_SECRET', { infer: true }),
     });
   }

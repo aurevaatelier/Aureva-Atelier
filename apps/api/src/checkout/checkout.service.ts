@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { variantReference } from '../common/variant-reference';
 import { ConfigService } from '@nestjs/config';
@@ -190,6 +191,12 @@ export class CheckoutService {
           let couponId: string | null = null;
           if (view.coupon) {
             const coupon = await tx.coupon.findUniqueOrThrow({ where: { code: view.coupon.code } });
+            if (coupon.perUserLimit !== null) {
+              // Serialise redemptions of this coupon by this customer (account, or e-mail for
+              // guests) so simultaneous orders cannot all pass the per-customer limit check.
+              const who = id.userId ? `u:${id.userId}` : `e:${email}`;
+              await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`coupon:${coupon.id}:${who}`}))`;
+            }
             const uses = await this.cart.customerUses(tx, coupon.id, id.userId, email);
             const check = evaluateCoupon(coupon, view.subtotal, uses);
             if (check.error) throw new BusinessError('COUPON_INVALID', check.error);
@@ -232,6 +239,9 @@ export class CheckoutService {
               shippingAddressId: shippingAddress.id,
               customerNote: input.note ?? null,
               idempotencyKey: input.idempotencyKey,
+              // Bearer secret for the guest's order link: 256 bits from the OS CSPRNG (the column's
+              // cuid() default is time-based and far too guessable for this purpose).
+              accessToken: randomBytes(32).toString('base64url'),
               items: {
                 create: lines.map((l) => ({
                   variantId: l.variantId,

@@ -1,0 +1,69 @@
+# FINAL API test run (NestJS 11.2.12, Express 5) - run in 4 foreground batches
+## sec-final-A
+PASS test/reviews.spec.ts (76.372 s)
+PASS test/addresses.spec.ts (66.118 s)
+PASS test/checkout.spec.ts (42.879 s)
+PASS test/auth.spec.ts (36.481 s)
+Tests:       122 passed, 122 total
+## sec-final-B
+PASS test/orders.spec.ts (37.649 s)
+PASS test/homepage.spec.ts (34.495 s)
+PASS test/admin.spec.ts (32.72 s)
+PASS test/review-reminders.spec.ts (17.227 s)
+PASS test/inventory.spec.ts (15.004 s)
+PASS test/admin-product-search.spec.ts (16.682 s)
+Tests:       92 passed, 92 total
+## sec-final-C2
+PASS test/ratelimit.spec.ts (15.148 s)
+PASS test/wishlist.spec.ts (9.219 s)
+PASS test/sku.spec.ts (7.278 s)
+PASS test/checkout-disabled.spec.ts
+PASS test/health.spec.ts
+PASS test/hardening.spec.ts
+PASS test/unit.spec.ts
+Tests:       80 passed, 80 total
+## security-audit.spec.ts (final, 43 tests)
+      √ discovers the full route table
+      √ rejects anonymous calls (401) on every non-public route
+      √ rejects customer tokens (403) on every admin route
+      √ rejects the SUPPORT role (403) on every admin write except order notes and media status
+      √ rejects admin tokens (403) on every customer-only route
+      √ rejects expired, tampered, unsigned and wrong-key tokens
+      √ refuses an access token presented as a refresh token
+      √ F-03: a suspended customer cannot keep refreshing an old session
+      √ F-03: a deactivated admin cannot refresh
+      √ F-04: one refresh token cannot be redeemed twice, even concurrently
+      √ a logged-out (revoked) session cannot be refreshed
+      √ F-05: locks a customer account after repeated failures, even with the right password
+      √ F-05: locks admin sign-in after 5 failures, and records each failure
+      √ F-05: locking behaves identically for unknown addresses (no enumeration)
+      √ F-05 (second audit): an attacker at one IP cannot lock the real admin out from another IP
+      √ F-05 (second audit): a distributed attack (many IPs) still locks the account
+      √ F-06: an unknown e-mail costs a full password check (no timing enumeration)
+      √ F-02: is a 256-bit random value, not a time-based id
+      √ opens only with the exact token; arrays and near-misses are refused
+      √ F-09: personal and admin responses are never stored by caches; public catalogue is unchanged
+      √ F-16: repeated ids on the public guest-wishlist endpoint is not a server error
+      √ F-21: a once-per-customer coupon cannot be used twice by simultaneous orders
+      √ price fields sent by the client never change what is charged
+      √ a customer cannot set status, e-mail or role through the profile
+      √ registration cannot create an admin or pre-verified account
+      √ F-22: rejects JSON bodies over 100 kB with 413 (not a 500), before validation
+      √ malformed JSON is a 400 without parser internals
+      √ caps oversized arrays in validated input
+      √ logs denied requests as structured events without credentials
+      √ never echoes a guest-order token back in an error body
+      √ SQL metacharacters in search and lookups are treated as data
+      √ prototype-pollution payloads do not reach the prototype
+    √ "/account/orders" -> "/account/orders"
+    √ "/checkout?step=2#pay" -> "/checkout?step=2#pay"
+    √ "/\\evil.com" -> "/account"
+    √ "/\t/evil.com" -> "/account"
+    √ "/\\\\evil.com" -> "/account"
+    √ "//evil.com" -> "/account"
+    √ "https://evil.com" -> "/account"
+    √ "javascript:alert(1)" -> "/account"
+    √ "/%2F%2Fevil.com" -> "/%2F%2Fevil.com"
+    √ "" -> "/account"
+    √ null -> "/account"
+Tests:       43 passed, 43 total

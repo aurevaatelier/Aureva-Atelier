@@ -8,12 +8,10 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-export default function Page({
-  params,
-  searchParams,
-}: {
-  params: { orderNumber: string };
-  searchParams: { token?: string };
+export default async function Page(props: {
+  params: Promise<{ orderNumber: string }>;
+  searchParams: Promise<{ token?: string }>;
 }) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   return <OrderConfirmation orderNumber={params.orderNumber} token={searchParams.token} />;
 }

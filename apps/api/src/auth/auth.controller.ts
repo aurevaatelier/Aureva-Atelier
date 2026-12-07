@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
   forgotPasswordSchema,
@@ -14,6 +15,12 @@ import { Public } from '../common/decorators/public.decorator';
 import { rl } from '../common/rate-limit';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { AuthService } from './auth.service';
+import type { RequestMeta } from './auth.service';
+
+const metaOf = (req: Request): RequestMeta => ({
+  ip: req.ip,
+  userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+});
 
 // Credential endpoints get a much tighter limit than the global default.
 const AUTH_THROTTLE = { default: { limit: rl(10), ttl: 60_000 } };
@@ -31,8 +38,8 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  login(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput) {
-    return this.auth.login(body);
+  login(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput, @Req() req: Request) {
+    return this.auth.login(body, metaOf(req));
   }
 
   @Post('refresh')

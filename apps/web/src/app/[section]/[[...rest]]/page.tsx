@@ -1,18 +1,17 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   ListingPage,
   listingMetadata,
   type ListingConfig,
 } from '@/components/catalog/listing-page';
-import { Button } from '@/components/ui/button';
+import { InfoPageView } from '@/components/info/info-page-view';
 import { getCategories, safe } from '@/lib/api';
-import { PLACEHOLDER_SECTIONS } from '@/lib/site';
+import { INFO_PAGES, isPublishable } from '@/lib/info-pages';
 
 interface Props {
-  params: { section: string; rest?: string[] };
-  searchParams: Record<string, string | string[] | undefined>;
+  params: Promise<{ section: string; rest?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 async function findCategory(slug: string) {
@@ -49,47 +48,40 @@ const chikankariConfig: ListingConfig = {
   },
 };
 
+/** Own-property check: a path like /constructor must not reach Object.prototype. */
+const infoPage = (slug: string) => (Object.hasOwn(INFO_PAGES, slug) ? INFO_PAGES[slug] : undefined);
+
 /**
- * 1. A single segment that is a category slug renders that category's collection page.
- * 2. Other known sections still show a "coming soon" page so every nav link resolves.
+ * 1. A support or policy page (contact, shipping, privacy ...).
+ * 2. A single segment that is a category slug renders that category's collection page.
  * 3. Anything else is a 404.
  */
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  if (!params.rest?.length && params.section === 'chikankari') {
-    return listingMetadata(chikankariConfig, searchParams);
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
+  if (params.rest?.length) return {};
+  const page = infoPage(params.section);
+  if (page) {
+    return {
+      title: page.title,
+      description: page.description,
+      alternates: { canonical: `/${params.section}` },
+      ...(isPublishable(page) ? {} : { robots: { index: false } }),
+    };
   }
-  if (!params.rest?.length) {
-    const cat = await findCategory(params.section);
-    if (cat) return listingMetadata(categoryConfig(cat), searchParams);
-  }
-  const title = PLACEHOLDER_SECTIONS[params.section];
-  return title ? { title, robots: { index: false } } : {};
+  if (params.section === 'chikankari') return listingMetadata(chikankariConfig, searchParams);
+  const cat = await findCategory(params.section);
+  return cat ? listingMetadata(categoryConfig(cat), searchParams) : {};
 }
 
-export default async function SectionPage({ params, searchParams }: Props) {
-  if (!params.rest?.length && params.section === 'chikankari') {
+export default async function SectionPage(props: Props) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
+  if (params.rest?.length) notFound();
+  const page = infoPage(params.section);
+  if (page) return <InfoPageView page={page} />;
+  if (params.section === 'chikankari') {
     return <ListingPage cfg={chikankariConfig} searchParams={searchParams} />;
   }
-  if (!params.rest?.length) {
-    const cat = await findCategory(params.section);
-    if (cat) return <ListingPage cfg={categoryConfig(cat)} searchParams={searchParams} />;
-  }
-
-  const title = PLACEHOLDER_SECTIONS[params.section];
-  if (!title) notFound();
-  const sub = params.rest?.[0]?.replace(/-/g, ' ');
-
-  return (
-    <section className="container-luxe py-28 text-center">
-      <p className="eyebrow">{sub ? title : 'Coming soon'}</p>
-      <h1 className="mt-4 text-5xl capitalize sm:text-6xl">{sub ?? title}</h1>
-      <div className="bg-champagne-400 mx-auto mt-6 h-px w-16" />
-      <p className="text-cocoa-400 mx-auto mt-6 max-w-md">
-        We’re putting the finishing touches on this page. In the meantime, explore what’s new.
-      </p>
-      <Link href="/shop" className="mt-10 inline-block">
-        <Button variant="secondary">Browse all products</Button>
-      </Link>
-    </section>
-  );
+  const cat = await findCategory(params.section);
+  if (!cat) notFound();
+  return <ListingPage cfg={categoryConfig(cat)} searchParams={searchParams} />;
 }

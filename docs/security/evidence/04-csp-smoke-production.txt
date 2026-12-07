@@ -1,0 +1,11 @@
+# Production-mode CSP smoke test (next build + next start, Chrome)
+ok   home renders hero
+ok   shop listing renders a product
+ok   product page: add to bag (client fetch to API)
+ok   cart page shows the item
+ok   customer sign-in via the form
+ok   open redirect blocked: ?next=/%5Cevil.example stays on site
+ok   admin sign-in and orders list
+
+CSP violations: 0
+Page errors: 0

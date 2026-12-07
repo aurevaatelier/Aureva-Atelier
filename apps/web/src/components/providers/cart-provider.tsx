@@ -52,7 +52,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [shippingMethod, setShippingMethod] = useState<string | undefined>();
-  const methodRef = useRef<string | undefined>();
+  const methodRef = useRef<string | undefined>(undefined);
   methodRef.current = shippingMethod;
 
   const q = (m = methodRef.current) => (m ? `?method=${encodeURIComponent(m)}` : '');

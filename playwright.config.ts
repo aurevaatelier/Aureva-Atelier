@@ -76,7 +76,9 @@ export default defineConfig({
       },
     },
     {
-      command: 'npx next dev -p 3100',
+      // The database is reset for every run, so the storefront's data cache must start empty too.
+      command:
+        "node -e \"require('fs').rmSync('.next-e2e/cache/fetch-cache',{recursive:true,force:true})\" && npx next dev -p 3100",
       cwd: 'apps/web',
       url: WEB,
       timeout: 180_000,

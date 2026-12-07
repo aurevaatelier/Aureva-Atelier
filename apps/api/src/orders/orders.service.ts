@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -29,7 +30,16 @@ import { orderDetailInclude, toOrderDetail, toOrderSummary, type OrderFull } fro
 
 export interface Viewer {
   userId?: string | null;
-  token?: string | null;
+  /** from the query string: anything (even an array) may arrive here at runtime */
+  token?: unknown;
+}
+
+/** Constant-time comparison of a presented guest-order token with the stored one. */
+function tokenMatches(presented: unknown, stored: string): boolean {
+  if (typeof presented !== 'string' || presented.length === 0 || presented.length > 200)
+    return false;
+  const digest = (v: string) => createHash('sha256').update(v).digest();
+  return timingSafeEqual(digest(presented), digest(stored));
 }
 
 export interface AdminCtx {
@@ -411,7 +421,7 @@ export class OrdersService {
     const allowed =
       order &&
       ((viewer.userId && order.userId === viewer.userId) ||
-        (viewer.token && viewer.token === order.accessToken));
+        tokenMatches(viewer.token, order.accessToken));
     if (!order || !allowed) throw new NotFoundException('Order not found');
     return order;
   }

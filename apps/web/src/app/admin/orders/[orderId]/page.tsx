@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Page({ params }: { params: { orderId: string } }) {
+export default async function Page(props: { params: Promise<{ orderId: string }> }) {
+  const params = await props.params;
   return <AdminOrderDetailPage orderId={params.orderId} />;
 }

@@ -16,7 +16,7 @@ import { errorText } from './auth-shell';
  */
 export function useReauth() {
   const [open, setOpen] = useState(false);
-  const resolver = useRef<{ ok: () => void; cancel: () => void }>();
+  const resolver = useRef<{ ok: () => void; cancel: () => void }>(undefined);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
