@@ -40,6 +40,7 @@ export function CommercePanel({ call }: { call: Call }) {
   return (
     <div className="mt-16 space-y-12">
       <Shipping call={call} />
+      <DeliveryRules call={call} />
       <Coupons call={call} />
     </div>
   );
@@ -123,6 +124,91 @@ function ShippingRow({
         Save
       </Button>
     </form>
+  );
+}
+
+interface DeliveryRulesValue {
+  codEnabled: boolean;
+  allowedPinPrefixes: string[];
+  blockedPinPrefixes: string[];
+}
+
+const toList = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+
+function DeliveryRules({ call }: { call: Call }) {
+  const toast = useToast();
+  const [cod, setCod] = useState(true);
+  const [allowed, setAllowed] = useState('');
+  const [blocked, setBlocked] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    void call<DeliveryRulesValue>('/admin/delivery-settings')
+      .then((v) => {
+        setCod(v.codEnabled);
+        setAllowed(v.allowedPinPrefixes.join(', '));
+        setBlocked(v.blockedPinPrefixes.join(', '));
+        setLoaded(true);
+      })
+      .catch((e) => setError(msg(e)));
+  }, [call]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(undefined);
+    try {
+      await call('/admin/delivery-settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          codEnabled: cod,
+          allowedPinPrefixes: toList(allowed),
+          blockedPinPrefixes: toList(blocked),
+        }),
+      });
+      toast.success('Delivery rules saved');
+    } catch (err) {
+      setError(msg(err));
+    }
+  }
+
+  return (
+    <section className="border-cocoa-100 bg-ivory-50 border p-6 sm:p-8">
+      <h2 className="text-3xl">Delivery rules</h2>
+      <p className="text-cocoa-300 mt-1 text-xs">
+        Enter whole PIN codes or their first digits, separated by commas. Before dispatching any
+        order, still confirm that your courier covers the address.
+      </p>
+      <form onSubmit={save} className="mt-6 max-w-2xl space-y-4">
+        <label className="flex items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            checked={cod}
+            onChange={(e) => setCod(e.target.checked)}
+            className="accent-cocoa-500 size-4"
+          />
+          Accept Cash on Delivery orders (switching this off pauses all new orders)
+        </label>
+        <Input
+          label="Deliver only to (leave empty for all of India)"
+          value={allowed}
+          onChange={(e) => setAllowed(e.target.value)}
+        />
+        <Input
+          label="Never deliver to"
+          value={blocked}
+          onChange={(e) => setBlocked(e.target.value)}
+        />
+        {error && (
+          <p role="alert" className="text-danger text-sm">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={!loaded}>
+          Save delivery rules
+        </Button>
+      </form>
+    </section>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import type { ApiError } from '@aureva/shared';
 import { apiBaseUrl, ApiRequestError } from './api';
+import { resilientFetch } from './resilient-fetch';
 
 const AUTH_KEY = 'aureva:auth';
 const CART_KEY = 'aureva:cart-token';
@@ -60,17 +61,20 @@ function refreshTokens(): Promise<boolean> {
     const auth = getAuth();
     if (!auth) return false;
     try {
-      const res = await fetch(`${apiBaseUrl()}/auth/refresh`, {
+      const res = await resilientFetch(`${apiBaseUrl()}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: auth.refreshToken }),
       });
-      if (!res.ok) throw new Error('refresh failed');
+      if (!res.ok) {
+        // Only a rejected token ends the session; a server hiccup must not sign anyone out.
+        if ([400, 401, 403].includes(res.status)) setAuth(null);
+        return false;
+      }
       const t = (await res.json()) as { accessToken: string; refreshToken: string };
       setAuth({ ...auth, ...t });
       return true;
     } catch {
-      setAuth(null);
       return false;
     } finally {
       refreshing = null;
@@ -87,7 +91,7 @@ export async function clientFetch<T>(path: string, init: RequestInit = {}): Prom
   const send = () => {
     const auth = getAuth();
     const cart = getCartToken();
-    return fetch(`${apiBaseUrl()}${path}`, {
+    return resilientFetch(`${apiBaseUrl()}${path}`, {
       ...init,
       cache: 'no-store',
       headers: {

@@ -262,6 +262,14 @@ export const adminShippingSchema = z.object({
   fee: paise.nullable(),
   freeAboveAmount: paise.nullable(),
 });
+const pinPrefix = z.string().regex(/^[1-9]\d{0,5}$/, 'Use 1 to 6 digits, not starting with 0');
+/** Store-wide delivery rules: Cash on Delivery switch and served PIN code prefixes. */
+export const adminDeliverySchema = z.object({
+  codEnabled: z.boolean(),
+  allowedPinPrefixes: z.array(pinPrefix).max(200),
+  blockedPinPrefixes: z.array(pinPrefix).max(200),
+});
+export type AdminDeliveryInput = z.infer<typeof adminDeliverySchema>;
 export const adminCouponSchema = z
   .object({
     code: z

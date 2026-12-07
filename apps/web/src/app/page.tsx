@@ -38,6 +38,16 @@ export default async function HomePage() {
     safe(getCategories()),
     safe(getTestimonials()),
   ]);
+  // While re-rendering on the live site, an unreachable API must not replace the cached homepage
+  // with an empty one: failing here makes Next.js keep serving the last good copy. The build itself
+  // may run while the API is asleep, so it still renders the fallback.
+  if (
+    (!home || !products || !categories) &&
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build'
+  ) {
+    throw new Error('Homepage data is unavailable');
+  }
   const page = home ?? fallbackHomepage();
   const { featuredSlug, spotlightSlug } = page.collections;
   const [featured, spotlight] = await Promise.all([

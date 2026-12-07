@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { emailSchema, indianPhoneSchema } from '@aureva/shared';
-import type { AddressView, CheckoutConfig } from '@aureva/shared';
+import type { AddressView, CheckoutConfig, DeliveryCheck } from '@aureva/shared';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import {
   AddressForm,
@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatPrice } from '@/lib/cn';
 import { ApiRequestError, clientFetch, errorMessage } from '@/lib/client-api';
+import { ApiUnavailableError } from '@/lib/resilient-fetch';
 
 const STEPS = ['Information', 'Address', 'Delivery', 'Review', 'Payment'] as const;
 type Step = (typeof STEPS)[number];
@@ -69,6 +70,7 @@ export function CheckoutFlow() {
     {},
   );
   const [payment, setPayment] = useState('COD');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [placeError, setPlaceError] = useState<{ message: string; code?: string } | null>(null);
   const placing = useRef(false);
@@ -175,11 +177,18 @@ export function CheckoutFlow() {
     goTo('Address');
   }
 
-  function nextFromAddress() {
+  async function nextFromAddress() {
     if (!savedAddress) {
       const errs = validateAddress({ ...draft.address, email: draft.email });
       if (Object.keys(errs).length) return setErrors({ address: errs });
     }
+    // Say so now rather than at the last step; the server enforces the same rule on the order.
+    const pincode = savedAddress?.pincode ?? draft.address.pincode;
+    const check = await clientFetch<DeliveryCheck>(`/delivery/check?pincode=${pincode}`).catch(
+      () => null,
+    );
+    setPinError(check && !check.deliverable ? check.message : null);
+    if (check && !check.deliverable) return;
     markDone('Address');
     goTo('Delivery');
   }
@@ -223,6 +232,16 @@ export function CheckoutFlow() {
       void bag.refresh(); // the bag was converted to the order
     } catch (err) {
       placing.current = false;
+      if (err instanceof ApiUnavailableError) {
+        // The outcome is unknown. Keep the bag and the same idempotency key on screen: sending
+        // again returns the order if it was already placed, so it can never be duplicated.
+        setPlaceError({
+          message:
+            'We could not confirm your order. Please wait a minute and press the button again. It will not create a second order.',
+        });
+        setSubmitting(false);
+        return;
+      }
       const body = err instanceof ApiRequestError ? err.body : null;
       const msg = Array.isArray(body?.message) ? body.message.join(' · ') : errorMessage(err);
       setPlaceError({ message: msg, code: body?.code });
@@ -443,11 +462,16 @@ export function CheckoutFlow() {
                       )}
                     </>
                   )}
+                  {pinError && (
+                    <p role="alert" className="text-danger mt-5 text-sm">
+                      {pinError}
+                    </p>
+                  )}
                   <Actions>
                     <Button variant="ghost" onClick={() => goTo('Information')}>
                       Back
                     </Button>
-                    <Button onClick={nextFromAddress}>Continue to delivery</Button>
+                    <Button onClick={() => void nextFromAddress()}>Continue to delivery</Button>
                   </Actions>
                 </Panel>
               )}
@@ -633,7 +657,10 @@ export function CheckoutFlow() {
                     <Button
                       size="lg"
                       loading={submitting}
-                      disabled={!cart.canCheckout || !payment}
+                      disabled={
+                        !cart.canCheckout ||
+                        !config.paymentMethods.some((m) => m.code === payment && m.enabled)
+                      }
                       onClick={() => void placeOrder()}
                     >
                       Place order · {formatPrice(cart.total)}

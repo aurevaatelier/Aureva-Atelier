@@ -87,7 +87,8 @@ export function PincodeChecker() {
         {state.s === 'ok' && (
           <div className="text-cocoa-500 space-y-1">
             <p>
-              <span className="text-success">●</span> {state.data.message}
+              <span className={state.data.deliverable ? 'text-success' : 'text-danger'}>●</span>{' '}
+              {state.data.message}
             </p>
             {state.data.methods.map((m) => (
               <p key={m.name} className="text-cocoa-400 text-xs">

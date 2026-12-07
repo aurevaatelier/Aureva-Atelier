@@ -15,8 +15,8 @@ interface Props {
 }
 
 async function findCategory(slug: string) {
-  const cats = await safe(getCategories());
-  return cats?.items.find((c) => c.slug === slug) ?? null;
+  const cats = await getCategories();
+  return cats.items.find((c) => c.slug === slug) ?? null;
 }
 
 const categoryConfig = (c: {
@@ -69,7 +69,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     };
   }
   if (params.section === 'chikankari') return listingMetadata(chikankariConfig, searchParams);
-  const cat = await findCategory(params.section);
+  const cat = await safe(findCategory(params.section));
   return cat ? listingMetadata(categoryConfig(cat), searchParams) : {};
 }
 
@@ -81,6 +81,7 @@ export default async function SectionPage(props: Props) {
   if (params.section === 'chikankari') {
     return <ListingPage cfg={chikankariConfig} searchParams={searchParams} />;
   }
+  // An unreachable API throws (error page with a retry) instead of claiming the page is missing.
   const cat = await findCategory(params.section);
   if (!cat) notFound();
   return <ListingPage cfg={categoryConfig(cat)} searchParams={searchParams} />;

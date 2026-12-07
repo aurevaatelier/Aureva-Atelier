@@ -1180,3 +1180,17 @@ model HomepageConfiguration {
 
   @@map("homepage_configuration")
 }
+
+/// Singleton (id = "default"): whether Cash on Delivery is offered and which PIN codes are served.
+/// A prefix of 1 to 6 digits matches every PIN code that starts with it.
+model DeliverySettings {
+  id                 String   @id @default("default")
+  codEnabled         Boolean  @default(true)
+  /// when not empty, ONLY matching PIN codes are served
+  allowedPinPrefixes String[] @default([])
+  /// never served, even when also allowed
+  blockedPinPrefixes String[] @default([])
+  updatedAt          DateTime @updatedAt
+
+  @@map("delivery_settings")
+}

@@ -1,4 +1,5 @@
 import { toApiQueryString } from './listing';
+import { resilientFetch } from './resilient-fetch';
 import type {
   ApiError,
   CatalogQuery,
@@ -32,8 +33,12 @@ export function apiBaseUrl(): string {
     }
     return PUBLIC_API_URL;
   }
-  return process.env.API_SERVER_URL ??
-    (process.env.NODE_ENV === 'development' ? LOCAL_API_URL : PUBLIC_API_URL);
+  // Server rendering needs an absolute address: "/api/v1" only works from the browser.
+  if (process.env.API_SERVER_URL) return process.env.API_SERVER_URL;
+  const proxied = process.env.API_PROXY_TARGET?.replace(/\/+$/, '');
+  if (proxied) return `${proxied}/api/v1`;
+  if (process.env.NODE_ENV === 'development' || PUBLIC_API_URL.startsWith('/')) return LOCAL_API_URL;
+  return PUBLIC_API_URL;
 }
 
 export const API_URL = apiBaseUrl();
@@ -60,7 +65,7 @@ export async function apiFetch<T>(
   path: string,
   { revalidate, tags = ['catalog'], ...init }: ApiInit = {},
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await resilientFetch(`${API_URL}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init.headers },
     ...(revalidate !== undefined
@@ -93,7 +98,7 @@ export const getRelatedProducts = (slug: string) =>
   apiFetch<ListResponse<ProductSummary>>(`/products/${encodeURIComponent(slug)}/related`);
 
 export const getCategories = () =>
-  apiFetch<ListResponse<CategorySummary>>('/categories');
+  apiFetch<ListResponse<CategorySummary>>('/categories', { revalidate: CATALOG_TTL });
 
 export const getFeaturedCollection = () =>
   apiFetch<CollectionSummary>('/collections/featured', { revalidate: CATALOG_TTL });

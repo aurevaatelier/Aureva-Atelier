@@ -21,6 +21,10 @@ The backup contains personal data and password hashes. Keep a copy off this lapt
 
 The development database is only read. Nothing in it is deleted.
 
+Steps 2 and 4 are done by `apps/api/prisma/import-catalogue.ts` (dry run unless `--apply`; refuses a
+target that already holds data). It copies no stock, so every size is sold out until approved
+quantities are entered in the admin. Tested into a scratch database on 2026-12-07.
+
 ## Transfer
 
 | Table | Rows | Notes |

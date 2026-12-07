@@ -80,7 +80,7 @@ test('API save failure rolls back the optimistic heart and mobile layout stays w
   page,
 }) => {
   await page.route('**/api/v1/wishlist/guest-products**', (route) =>
-    route.fulfill({ status: 503, body: JSON.stringify({ message: 'Unavailable' }) }),
+    route.fulfill({ status: 500, body: JSON.stringify({ message: 'Unavailable' }) }),
   );
   await page.goto('/shop');
   await page.getByRole('button', { name: 'Add Test Dress to wishlist' }).click();

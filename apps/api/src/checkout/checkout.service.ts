@@ -18,6 +18,11 @@ import type { Identity } from '../cart/cart.service';
 import { BusinessError } from '../common/errors';
 import type { Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  DeliveryRulesService,
+  NOT_SERVICEABLE_MESSAGE,
+  servesPincode,
+} from '../delivery/delivery-rules.service';
 import { InventoryService } from '../orders/inventory.service';
 import { OrdersService } from '../orders/orders.service';
 
@@ -98,6 +103,7 @@ export class CheckoutService {
     private readonly config: ConfigService<Env, true>,
     private readonly inventory: InventoryService,
     private readonly orders: OrdersService,
+    private readonly delivery: DeliveryRulesService,
   ) {}
 
   get guestCheckout(): boolean {
@@ -109,7 +115,8 @@ export class CheckoutService {
     return this.config.get('CHECKOUT_ENABLED', { infer: true }) === 'true';
   }
 
-  getConfig(): CheckoutConfig {
+  async getConfig(): Promise<CheckoutConfig> {
+    const { codEnabled } = await this.delivery.get();
     return {
       checkoutEnabled: this.checkoutEnabled,
       guestCheckout: this.guestCheckout,
@@ -117,8 +124,10 @@ export class CheckoutService {
         {
           code: 'COD',
           label: 'Cash on delivery',
-          enabled: true,
-          note: 'Pay when your order arrives.',
+          enabled: codEnabled,
+          note: codEnabled
+            ? 'Pay when your order arrives.'
+            : 'Cash on delivery is paused for the moment.',
         },
         {
           code: 'ONLINE',
@@ -160,11 +169,20 @@ export class CheckoutService {
     const prior = await this.findByKey(input.idempotencyKey, id);
     if (prior) return prior;
 
+    const rules = await this.delivery.get();
+    // Cash on delivery is the only payment method, so switching it off pauses new orders.
+    if (!rules.codEnabled) {
+      throw new BusinessError('COD_UNAVAILABLE', 'Cash on delivery is paused for the moment.');
+    }
+
     const cart = await this.cart.resolve(id, false);
     if (!cart) throw new BusinessError('CART_EMPTY', 'Your bag is empty.');
 
     const email = input.contact.email.toLowerCase();
     const address = await this.resolveAddress(id, input, email);
+    if (!servesPincode(rules, address.pincode)) {
+      throw new BusinessError('PIN_NOT_SERVICEABLE', NOT_SERVICEABLE_MESSAGE);
+    }
 
     try {
       return await this.prisma.$transaction(
@@ -400,15 +418,17 @@ export class CheckoutService {
         else addressIssues.push('That saved address could not be found.');
       }
     }
-    // Courier-level PIN serviceability is not integrated yet, so a valid PIN is accepted and the
-    // customer is told so plainly rather than being promised a delivery date.
-    const serviceable = pincode && addressIssues.length === 0 ? true : null;
+    // Courier-level serviceability is not integrated, so the admin's PIN rules decide and the
+    // customer is told coverage is confirmed before dispatch rather than being promised a date.
+    const serviceable =
+      pincode && addressIssues.length === 0 ? await this.delivery.serves(pincode) : null;
+    if (serviceable === false) addressIssues.push(NOT_SERVICEABLE_MESSAGE);
     return {
       cart,
       addressIssues,
       serviceable,
       serviceMessage: serviceable
-        ? 'We ship across India. The final delivery time is confirmed once your order is dispatched.'
+        ? 'We deliver to this area. Courier coverage is confirmed before your order is dispatched.'
         : null,
     };
   }

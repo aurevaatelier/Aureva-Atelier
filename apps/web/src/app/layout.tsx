@@ -8,6 +8,7 @@ import { AuthProvider } from '@/components/providers/auth-provider';
 import { CartProvider } from '@/components/providers/cart-provider';
 import { WishlistProvider } from '@/components/providers/wishlist-provider';
 import { ToastProvider } from '@/components/ui/toast';
+import { ApiStatusNotice } from '@/components/layout/api-status-notice';
 import { getHomepage, safe } from '@/lib/api';
 import { SITE } from '@/lib/site';
 import './globals.css';
@@ -75,6 +76,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <Footer />
                 </StorefrontOnly>
                 <CartDrawer />
+                <ApiStatusNotice />
               </CartProvider>
             </WishlistProvider>
           </AuthProvider>

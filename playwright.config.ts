@@ -61,6 +61,8 @@ export default defineConfig({
         DATABASE_URL: E2E_DB,
         API_PORT: '4100',
         CORS_ORIGINS: WEB,
+        // A CORS_ORIGIN in the local .env would otherwise conflict with the line above.
+        CORS_ORIGIN: WEB,
         JWT_ACCESS_SECRET: 'e2e-access-secret-e2e-access-secret-0123456',
         JWT_REFRESH_SECRET: 'e2e-refresh-secret-e2e-refresh-secret-01234',
         MAINTENANCE_INTERVAL_SECONDS: '0',
@@ -86,6 +88,9 @@ export default defineConfig({
       env: {
         NEXT_DIST_DIR: '.next-e2e',
         NEXT_PUBLIC_API_URL: `${API}/api/v1`,
+        // Override apps/web/.env.local so neither side can reach a dev API on :4000.
+        NEXT_PUBLIC_LOCAL_API_URL: `${API}/api/v1`,
+        API_SERVER_URL: `${API}/api/v1`,
         NEXT_TELEMETRY_DISABLED: '1',
       },
     },

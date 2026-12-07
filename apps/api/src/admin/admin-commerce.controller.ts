@@ -6,10 +6,17 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { adminCouponSchema, adminShippingSchema, type AdminCouponInput } from '@aureva/shared';
+import {
+  adminCouponSchema,
+  adminDeliverySchema,
+  adminShippingSchema,
+  type AdminCouponInput,
+  type AdminDeliveryInput,
+} from '@aureva/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { MaintenanceService } from '../maintenance/maintenance.service';
@@ -26,6 +33,35 @@ export class AdminCommerceController {
     private readonly prisma: PrismaService,
     private readonly maintenance: MaintenanceService,
   ) {}
+
+  @Get('delivery-settings')
+  @Can('shipping.read')
+  async deliverySettings() {
+    const row = await this.prisma.deliverySettings.findUnique({ where: { id: 'default' } });
+    return {
+      codEnabled: row?.codEnabled ?? true,
+      allowedPinPrefixes: row?.allowedPinPrefixes ?? [],
+      blockedPinPrefixes: row?.blockedPinPrefixes ?? [],
+    };
+  }
+
+  @Put('delivery-settings')
+  @Can('shipping.write')
+  async updateDeliverySettings(
+    @Body(new ZodValidationPipe(adminDeliverySchema)) body: AdminDeliveryInput,
+    @Req() req: AdminRequest,
+  ) {
+    const before = await this.deliverySettings();
+    await this.prisma.$transaction([
+      this.prisma.deliverySettings.upsert({
+        where: { id: 'default' },
+        create: { id: 'default', ...body },
+        update: body,
+      }),
+      this.audit(req, 'delivery.update', 'DeliverySettings', 'default', { before, after: body }),
+    ]);
+    return body;
+  }
 
   @Get('shipping-methods')
   @Can('shipping.read')

@@ -1,5 +1,6 @@
 'use client';
 
+import { ApiUnavailableError } from './resilient-fetch';
 import { useEffect, useState } from 'react';
 import { ApiRequestError, apiFetch } from './api';
 
@@ -69,8 +70,9 @@ export function refreshSession(): Promise<boolean> {
       });
       adoptSession(res);
       return true;
-    } catch {
-      clearSession();
+    } catch (err) {
+      // An unreachable server is not a sign-out: keep the session and let the next call retry.
+      if (!(err instanceof ApiUnavailableError)) clearSession();
       return false;
     } finally {
       refreshing = null;

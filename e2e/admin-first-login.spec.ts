@@ -119,7 +119,7 @@ test('first login: QR code, authenticator code, recovery codes, dashboard', asyn
   recovery = await items.allTextContents();
   await page.screenshot({ path: 'test-results/first-login-2-recovery.png', fullPage: true });
   await page.getByLabel('I have saved my recovery codes.').check();
-  await page.getByRole('button', { name: /continue|dashboard|done|open/i }).last().click();
+  await page.getByRole('button', { name: 'Continue to dashboard' }).click();
   await expect(page.getByRole('link', { name: 'Administrators' })).toBeVisible();
   await page.screenshot({ path: 'test-results/first-login-3-dashboard.png', fullPage: true });
 });
