@@ -15,8 +15,9 @@ export function middleware(req: NextRequest) {
   headers.delete('x-proxy-secret');
   headers.delete('x-client-ip');
   const secret = process.env.PROXY_SHARED_SECRET;
-  // Set by Netlify's edge, which overwrites any value from the browser.
-  const visitor = req.headers.get('x-nf-client-connection-ip');
+  // Netlify states the visitor's address in its edge context, which the browser cannot influence.
+  const netlify = (globalThis as { Netlify?: { context?: { ip?: string } | null } }).Netlify;
+  const visitor = netlify?.context?.ip ?? req.headers.get('x-nf-client-connection-ip');
   if (secret && visitor) {
     headers.set('x-proxy-secret', secret);
     headers.set('x-client-ip', visitor);
