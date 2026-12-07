@@ -58,9 +58,15 @@ Check `https://<service>.onrender.com/api/v1/health/ready`.
 
 ### 2.3 Netlify
 
-Add a site from the repository: base directory = repository root, package directory = `apps/web`.
-Set `API_PROXY_TARGET` (`https://<service>.onrender.com`) and `API_SERVER_URL`
-(`https://<service>.onrender.com/api/v1`). Leave `SITE_INDEXING` unset until launch.
+The site (`aureva-atelier`) is not connected to the repository; releases are uploaded with the
+Netlify CLI. Set the site variables `API_PROXY_TARGET` (`https://<service>.onrender.com`) and
+`API_SERVER_URL` (`https://<service>.onrender.com/api/v1`). Leave `SITE_INDEXING` unset until launch.
+New sites on the team require a Netlify login to view; switch this off under Project configuration
+-> Visitor access when the shop should be public. To deploy by hand from a clean clone:
+
+```bash
+npx netlify-cli deploy --build --prod --filter @aureva/web
+```
 
 ### 2.4 Catalogue data
 
@@ -97,8 +103,8 @@ Store the recovery codes offline.
 ## 3. Everyday releases
 
 Merge to `main`, wait for CI to pass, then run **Actions -> Deploy production**. It deploys the API,
-waits until the API reports the new commit, then builds the storefront. Repository secrets:
-`RENDER_DEPLOY_HOOK_URL`, `NETLIFY_BUILD_HOOK_URL`, `API_BASE_URL`.
+waits until the API reports the new commit, then builds and uploads the storefront. Repository
+secrets: `RENDER_DEPLOY_HOOK_URL`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`, `API_BASE_URL`.
 
 ## 4. Delivery settings
 

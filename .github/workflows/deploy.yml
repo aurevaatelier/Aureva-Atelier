@@ -4,7 +4,8 @@
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
 #   RENDER_DEPLOY_HOOK_URL  Render service -> Settings -> Deploy Hook
-#   NETLIFY_BUILD_HOOK_URL  Netlify site -> Build & deploy -> Build hooks (branch: main)
+#   NETLIFY_AUTH_TOKEN      Netlify -> User settings -> Applications -> Personal access tokens
+#   NETLIFY_SITE_ID         Netlify site -> Project configuration -> Project ID
 #   API_BASE_URL            https://<service>.onrender.com/api/v1
 name: Deploy production
 
@@ -26,13 +27,14 @@ jobs:
     environment: production
     env:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-      NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
     steps:
       - name: Check deployment secrets are configured
         run: |
           missing=0
-          for v in RENDER_DEPLOY_HOOK_URL NETLIFY_BUILD_HOOK_URL API_BASE_URL; do
+          for v in RENDER_DEPLOY_HOOK_URL NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID API_BASE_URL; do
             if [ -z "${!v}" ]; then echo "::error::Missing secret $v"; missing=1; fi
           done
           exit $missing
@@ -52,5 +54,13 @@ jobs:
           echo "::error::API did not come up on $want - storefront NOT deployed"
           exit 1
 
+      # Netlify is not connected to the repository, so the storefront is built here and uploaded.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+
       - name: Deploy storefront
-        run: curl -fsS -X POST -d '{}' "$NETLIFY_BUILD_HOOK_URL" > /dev/null
+        run: npx --yes netlify-cli@27 deploy --build --prod --filter @aureva/web --message "$GITHUB_SHA"
