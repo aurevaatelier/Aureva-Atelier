@@ -1,5 +1,6 @@
 # Storefront and admin console on Netlify. The API runs on Render (render.yaml).
-# In the Netlify UI set: Base directory = (repository root), Package directory = apps/web.
+# Base directory = repository root, package directory = apps/web (CLI: --filter @aureva/web).
+# Build on Linux only (scripts/assert-linux-build.mjs explains why).
 #
 # Set in the Netlify UI (they depend on the Render service address):
 #   API_PROXY_TARGET  https://<service>.onrender.com          (proxies /api/v1 on this domain)
@@ -7,7 +8,7 @@
 #   SITE_INDEXING     allow                                   (at launch only)
 
 [build]
-  command = "npm run build -w @aureva/shared && npm run build -w @aureva/web"
+  command = "node scripts/assert-linux-build.mjs && npm run build -w @aureva/shared && npm run build -w @aureva/web"
   publish = "apps/web/.next"
 
 [build.environment]

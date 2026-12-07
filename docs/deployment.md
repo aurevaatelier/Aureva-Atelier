@@ -62,11 +62,17 @@ The site (`aureva-atelier`) is not connected to the repository; releases are upl
 Netlify CLI. Set the site variables `API_PROXY_TARGET` (`https://<service>.onrender.com`) and
 `API_SERVER_URL` (`https://<service>.onrender.com/api/v1`). Leave `SITE_INDEXING` unset until launch.
 New sites on the team require a Netlify login to view; switch this off under Project configuration
--> Visitor access when the shop should be public. To deploy by hand from a clean clone:
+-> Visitor access when the shop should be public.
+
+**Never build the storefront for Netlify on Windows.** The upload succeeds, but every page then
+crashes with `ERR_MODULE_NOT_FOUND` because Windows paths end up inside the server function. To
+deploy by hand, run in a Linux environment (WSL, or a `node:24` container) from a clean clone:
 
 ```bash
-npx netlify-cli deploy --build --prod --filter @aureva/web
+npm ci && npx netlify-cli deploy --build --prod --filter @aureva/web
 ```
+
+A "Published" deploy is not proof the site works: always open the homepage and a product page.
 
 ### 2.4 Catalogue data
 
