@@ -41,6 +41,9 @@ export function askHidden(question: string): Promise<string> {
     const onData = (chunk: string) => {
       for (const ch of chunk) {
         if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+          // An empty Enter is ignored: some Windows terminals send CR and LF as two keypresses, and the
+          // leftover one must not submit the next prompt. A password is never empty anyway.
+          if (value.length === 0) continue;
           stdin.setRawMode(false);
           stdin.pause();
           stdin.removeListener('data', onData);
@@ -48,8 +51,13 @@ export function askHidden(question: string): Promise<string> {
           return resolve(value);
         }
         if (ch === '\u0003') process.exit(130); // Ctrl+C
-        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
-        else value += ch;
+        if (ch === '\u007f' || ch === '\b') {
+          if (value.length > 0) process.stdout.write('\b \b');
+          value = value.slice(0, -1);
+        } else {
+          value += ch;
+          process.stdout.write('*');
+        }
       }
     };
     stdin.on('data', onData);
